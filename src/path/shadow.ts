@@ -7,6 +7,7 @@ import {planarPathArea} from '../pathPlanar'
 import {type BooleanOptions, unite} from './boolean'
 import {fromSegment} from './compound'
 import {transform} from './modifiers'
+import {of, type PathLike} from './primitives'
 
 /**
  * A closed curve tracing an open one there and back, so that it can be swept like a region of no area.
@@ -124,7 +125,7 @@ function sweep(
 
 /**
  * The shadow the path casts under a parallel light, as the region swept when the path is moved along `direction` by `length`. The result includes the path itself; subtract the path to get only the cast part. On an isometric drawing this is also the side face of an extruded shape.
- * @param path The path casting the shadow
+ * @param pathLike The path casting the shadow
  * @param direction The direction of the light. Its length does not matter.
  * @param length How far the shadow reaches
  * @returns The closed path of the shadow
@@ -137,11 +138,12 @@ function sweep(
  * ```
  */
 export function shadow(
-	path: Path,
+	pathLike: PathLike,
 	direction: vec2,
 	length: number,
 	options?: BooleanOptions
 ): Path {
+	const path = of(pathLike)
 	const delta = vec2.scale(vec2.normalize(direction), length)
 	return sweep(
 		path,
@@ -154,18 +156,19 @@ export function shadow(
 
 /**
  * The shadow the path casts under a point light at `origin`, as the region swept when the path is scaled about `origin` by `scale`. The result includes the path itself; subtract the path to get only the cast part.
- * @param path The path casting the shadow
+ * @param pathLike The path casting the shadow
  * @param origin The position of the light
  * @param scale How many times farther from the light the shadow reaches than the path. Values above 1 cast the shadow away from the light.
  * @returns The closed path of the shadow
  * @category Modifiers
  */
 export function shadowFrom(
-	path: Path,
+	pathLike: PathLike,
 	origin: vec2,
 	scale: number,
 	options?: BooleanOptions
 ): Path {
+	const path = of(pathLike)
 	return sweep(
 		path,
 		mat2d.fromScaling(scale, origin),

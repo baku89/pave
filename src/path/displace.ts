@@ -9,6 +9,7 @@ import {completeVertexAttrs, segmentAttrsAt} from '../attributes'
 import {Curve, type Path, Segment} from '../index'
 import {fitVertices, unitNormalAt, unitTangentAt} from '../parallelCurve'
 import {spawnCurve} from './modifiers'
+import {of, type PathLike} from './primitives'
 import type {Attributes, Vertex} from './types'
 
 /**
@@ -55,7 +56,7 @@ const MAX_TURN = (2 * Math.PI) / 3
  * Displaces the path in the local frame of its tangent and normal. Each point moves by what the given function returns: along the tangent, and across towards the normal. This is the base of waves, coils and scallops.
  *
  * Where the source has a corner, the frame jumps, so the two sides are connected by a straight line. A closed curve is closed the same way if the displacement does not return to the same value.
- * @param path The path to displace
+ * @param pathLike The path to displace
  * @param displacement Takes the unit along the curve (by arc length, from 0 to 1) and where it is, and returns `[along, across]`
  * @param options The options
  * @returns The new path
@@ -74,13 +75,14 @@ const MAX_TURN = (2 * Math.PI) / 3
  * ```
  */
 export function displace(
-	path: Path,
+	pathLike: PathLike,
 	displacement: (
 		u: number,
 		context: DisplaceContext
 	) => readonly [number, number],
 	{tolerance = 0.05, breaks = []}: DisplaceOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const fitTolerance = Math.max(tolerance, 1e-9)
 	const userBreaks = [...breaks]
 	const source = completeVertexAttrs(path)

@@ -30,6 +30,7 @@ import {unitNormalAt, unitTangentAt} from '../parallelCurve'
 import {planarFlattenPath} from '../pathPlanar'
 import {deleteAttribute, setAttribute} from './attributes'
 import {toTime} from './location'
+import {of, type PathLike} from './primitives'
 import {isSuperellipseStraight, superellipseCubics} from './superellipse'
 import type {
 	AttributeLike,
@@ -174,10 +175,11 @@ export function spawnCurve<
  * @category Modifiers
  */
 export function spawn(
-	path: Path,
+	pathLike: PathLike,
 	fn: (seg: Segment, segmentIndex: number, curve: Curve) => Path,
 	{join = true}: SpawnOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const newPath: Path = withCurves(path, [])
 
 	for (const originalCurve of path.curves) {
@@ -245,12 +247,13 @@ export function spawn(
 
 /**
  * Transforms the given path by the given matrix.
- * @param path The path to transform
+ * @param pathLike The path to transform
  * @param matrix The matrix to transform the path by
  * @returns The transformed path
  * @category Modifiers
  */
-export function transform(path: Path, matrix: mat2d): Path {
+export function transform(pathLike: PathLike, matrix: mat2d): Path {
+	const path = of(pathLike)
 	return spawnVertex(path, (segment): Vertex[] => {
 		const {command, args} = segment
 		const point = vec2.transformMat2d(segment.point, matrix)
@@ -270,12 +273,16 @@ export function transform(path: Path, matrix: mat2d): Path {
 
 /**
  * Reverses the given path.
- * @param path The path to reverse
+ * @param pathLike The path to reverse
  * @param options: The options
  * @returns The reversed path
  * @category Modifiers
  */
-export function reverse(path: Path, {per = 'path'}: ReverseOptions = {}): Path {
+export function reverse(
+	pathLike: PathLike,
+	{per = 'path'}: ReverseOptions = {}
+): Path {
+	const path = of(pathLike)
 	const curves = per === 'path' ? path.curves.slice().reverse() : path.curves
 
 	return withCurves(path, curves.flatMap(Curve.reverse))
@@ -283,18 +290,19 @@ export function reverse(path: Path, {per = 'path'}: ReverseOptions = {}): Path {
 
 /**
  * Trims the path from the given location to the given location.
- * @param path The path to trim
+ * @param pathLike The path to trim
  * @param from The start location
  * @param to The end location
  * @returns The trimmed path
  * @category Modifiers
  */
 export function trim(
-	path: Path,
+	pathLike: PathLike,
 	from: PathLocation,
 	to: PathLocation,
 	crossFirstPoint = true
 ): Path {
+	let path = of(pathLike)
 	path = completeVertexAttrs(path)
 	const {attrDefs} = path
 
@@ -345,7 +353,7 @@ export function trim(
 
 /**
  *
- * @param path The path to convert
+ * @param pathLike The path to convert
  * @param tolerance The maximum deviation allowed when approximating arcs by cubic Béziers
  * @returns The new path without arc commands
  * @category Modifiers
@@ -358,7 +366,8 @@ export function trim(
  * stroke(pa, 'tomato')
  * ```
  */
-export function unarc(path: Path, tolerance = 0.05): UnarcPath {
+export function unarc(pathLike: PathLike, tolerance = 0.05): UnarcPath {
+	const path = of(pathLike)
 	return spawnVertex(path, (seg): (VertexL | VertexC)[] => {
 		if (seg.command === 'A') {
 			return Arc.approximateByCubicBeziers(seg, tolerance)
@@ -370,12 +379,13 @@ export function unarc(path: Path, tolerance = 0.05): UnarcPath {
 
 /**
  * Converts all commands in the path to cubic Bézier curve commands.
- * @param path The path to convert
+ * @param pathLike The path to convert
  * @param tolerance The maximum deviation allowed when approximating arc commands by cubic Béziers
  * @returns The new path with only cubic Bézier curve commands
  * @category Modifiers
  */
-export function toCubicBezier(path: Path, tolerance = 0.05): PathC {
+export function toCubicBezier(pathLike: PathLike, tolerance = 0.05): PathC {
+	const path = of(pathLike)
 	return spawnVertex(path, (seg): VertexC[] => {
 		if (seg.command === 'C') {
 			return [{point: seg.point, command: 'C', args: seg.args}]
@@ -419,7 +429,7 @@ export function join(paths: Path[]): Path {
 
 /**
  * Flattens the curves in path to straight lines (recursive midpoint split until chord / hull deviation ≤ `tolerance`).
- * @param path The path to flatten
+ * @param pathLike The path to flatten
  * @param tolerance The maximum distance between the path and the flattened path, in the same unit as the coordinates
  * @returns The flattened path consists of only M, L, and Z commands
  * @category Modifiers
@@ -432,18 +442,20 @@ export function join(paths: Path[]): Path {
  * stroke(fc, 'purple')
  * ```
  */
-export function flatten(path: Path, tolerance = 0.05): Path {
+export function flatten(pathLike: PathLike, tolerance = 0.05): Path {
+	const path = of(pathLike)
 	return planarFlattenPath(path, tolerance)
 }
 
 /**
  * Subdivides each segment in the path into specific number of sub-segments.
- * @param path The path to subdivide
+ * @param pathLike The path to subdivide
  * @param division The number of division for each segment
  * @returns The newly created path
  * @category Modifiers
  */
-export function subdivide(path: Path, division: number): Path {
+export function subdivide(pathLike: PathLike, division: number): Path {
+	const path = of(pathLike)
 	division = Math.floor(division)
 
 	if (division <= 1) return path
@@ -463,12 +475,16 @@ export const subdiv = subdivide
 
 /**
  * Splits the path into multiple paths at the given locations.
- * @param path The path to split
+ * @param pathLike The path to split
  * @param locs The locations to split
  * @returns The splitted paths
  * @category Modifiers
  */
-export function split(path: Path, locs: Iterable<PathLocation>): Path[] {
+export function split(
+	pathLike: PathLike,
+	locs: Iterable<PathLocation>
+): Path[] {
+	const path = of(pathLike)
 	return [...Iter.pairwise(locs)].map(([from, to]) => {
 		return trim(path, from, to)
 	})
@@ -478,7 +494,7 @@ export function split(path: Path, locs: Iterable<PathLocation>): Path[] {
  * Distorts path by the given point map. It assumes that the map is smooth in the spatial domain and has no singularities or cusps.
  *
  * Every vertex is moved to `map(point)`. Each Bézier handle `h` attached to a point `p` is re-estimated with the central difference `(map(p + h) - map(p - h)) / 2`, so the step is the handle itself and no unit-dependent epsilon is involved. Each segment is then subdivided until the fitted cubic stays within `tolerance` of the true image of the segment, so an affine map yields exactly {@link Path.transform} (with arcs approximated by cubics) without any extra vertices.
- * @param path The path to distort
+ * @param pathLike The path to distort
  * @param map A function that returns, for any point in the plane, its image after the distortion.
  * @returns The newly created path
  * @category Modifiers
@@ -494,10 +510,11 @@ export function split(path: Path, locs: Iterable<PathLocation>): Path[] {
  * ```
  */
 export function distort(
-	path: Path,
+	pathLike: PathLike,
 	map: (position: vec2) => vec2,
 	{tolerance = 0.05, maxDepth = 10}: DistortOptions = {}
 ) {
+	const path = of(pathLike)
 	tolerance = Math.max(tolerance, 1e-9)
 
 	const mapHandle = (p: vec2, handle: vec2): vec2 => {
@@ -842,7 +859,7 @@ const WAVE_HANDLE = 0.3642
 
 /**
  * Makes the path zigzag along its normal. The peaks are evenly spaced along each curve, and a whole number of them fits: open curves keep their ends in place, and closed curves get an even number so that they stay closed.
- * @param path The path to make zigzag
+ * @param pathLike The path to make zigzag
  * @param amplitude The distance of the peaks from the path, towards its normal first. It can vary along the path, as the name of an attribute or a function of the vertex; the value between the vertices is interpolated.
  * @param wavelength The approximate length along the path of one period, of two peaks
  * @param options The options
@@ -857,11 +874,12 @@ const WAVE_HANDLE = 0.3642
  * ```
  */
 export function zigzag(
-	path: Path,
+	pathLike: PathLike,
 	amplitude: AttributeLike<number>,
 	wavelength: number,
 	{smooth = false, phase = 0}: ZigzagOptions = {}
 ): Path {
+	const path = of(pathLike)
 	if (!(wavelength > 0)) return path
 
 	const reads = typeof amplitude !== 'number'
@@ -997,17 +1015,18 @@ function timeBeforeEnd(seg: Segment, distance: number): number {
  * segments are trimmed there, so curved segments keep their exact shape up to the cut. The cut
  * on each side is capped at what the segment can give (see {@link fillet} for the sharing rule).
  * Smooth joints are left untouched.
- * @param path The path to chamfer
+ * @param pathLike The path to chamfer
  * @param distance The distance of chamfer along each segment from the joint. It can vary per corner, as the name of an attribute or a function of the vertex at the corner.
  * @param options The options
  * @returns The newly created path
  * @category Modifiers
  */
 export function chamfer(
-	path: Path,
+	pathLike: PathLike,
 	distance: AttributeLike<number>,
 	options: CornerOptions = {}
 ): Path {
+	const path = of(pathLike)
 	return cutCorners(path, distance, () => [], options)
 }
 
@@ -1053,7 +1072,7 @@ function intersectRays(
 
 /**
  * Cuts each corner by the same arc length along both segments, and fills the gap with what the given function returns. Chamfers and other corner shapes can be made on it. Smooth joints are left untouched. How much a corner can cut is capped as in {@link fillet}.
- * @param path The base path
+ * @param pathLike The base path
  * @param trim The arc length to cut from each side, which can vary per corner
  * @param fill Returns the vertices from `corner.start` to `corner.end`. The last one is moved onto `corner.end` exactly, and a straight line is drawn when there are none.
  * @param options The options
@@ -1071,11 +1090,12 @@ function intersectRays(
  * ```
  */
 export function cutCorners(
-	path: Path,
+	pathLike: PathLike,
 	trim: AttributeLike<number>,
 	fill: (corner: Corner) => Vertex[],
 	options: CornerOptions = {}
 ): Path {
+	const path = of(pathLike)
 	return cutJoints(
 		path,
 		trim,
@@ -1139,7 +1159,7 @@ export interface CornerCubicOptions extends CornerOptions {
 
 /**
  * Rounds corners by a cubic Bézier. Unlike {@link fillet} it is measured by the arc length to cut, and its handle length gives a family of shapes from a chamfer to a loop.
- * @param path The base path
+ * @param pathLike The base path
  * @param trim The arc length to cut from each side, which can vary per corner
  * @param options The options
  * @returns The new path
@@ -1152,10 +1172,11 @@ export interface CornerCubicOptions extends CornerOptions {
  * ```
  */
 export function cornerCubic(
-	path: Path,
+	pathLike: PathLike,
 	trim: AttributeLike<number>,
 	{handle, group}: CornerCubicOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const readHandle =
 		handle === undefined ? null : resolveAttribute(handle, path)
 
@@ -1202,7 +1223,7 @@ export interface CornerShapeOptions extends CornerOptions {
  * - `2` is a squircle.
  * - `-1` is a concave curve (`scoop`).
  * - `Infinity` keeps the corner (`square`), and `-Infinity` cuts it inwards (`notch`).
- * @param path The base path
+ * @param pathLike The base path
  * @param trim The arc length to cut from each side, which can vary per corner
  * @param shape The parameter of the superellipse, which can vary per corner
  * @param options The options
@@ -1216,11 +1237,12 @@ export interface CornerShapeOptions extends CornerOptions {
  * ```
  */
 export function cornerShape(
-	path: Path,
+	pathLike: PathLike,
 	trim: AttributeLike<number>,
 	shape: AttributeLike<number> = 1,
 	{group, tolerance = 0.05}: CornerShapeOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const readShape = resolveAttribute(shape, path)
 
 	return cutCorners(
@@ -1283,7 +1305,7 @@ export function cornerShape(
  * or a smooth joint; when that end is another corner, the two share the segment, each taking what
  * the other leaves (half each when both are held back), so neighbouring fillets never overlap.
  * Smooth joints are left untouched.
- * @param path The path to fillet
+ * @param pathLike The path to fillet
  * @param radius The radius of fillet. It can vary per corner, as the name of an attribute or a function of the vertex at the corner.
  * @param options The options
  * @returns The newly created path
@@ -1297,10 +1319,11 @@ export function cornerShape(
  * ```
  */
 export function fillet(
-	path: Path,
+	pathLike: PathLike,
 	radius: AttributeLike<number>,
 	options: CornerOptions = {}
 ): Path {
+	const path = of(pathLike)
 	return cutJoints(path, radius, options, (seg, next, budget, radius) =>
 		filletCorner(seg, next, radius, budget)
 	)

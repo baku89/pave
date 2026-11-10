@@ -10,6 +10,7 @@ import {scalar, vec2} from 'linearly'
 import {withCurves} from '../attributes'
 import {type Curve, type Path, Segment} from '../index'
 import {flatten, unarc} from './modifiers'
+import {of, type PathLike} from './primitives'
 import type {Vertex, VertexC, VertexL} from './types'
 
 /**
@@ -552,7 +553,7 @@ export function fit(
  * Reduces the number of vertices of the path while keeping it within `tolerance` of the original. Each curve is flattened to points and then {@link Path.fit} to a new sequence of cubic Béziers, so collinear runs of lines collapse into one and dense polylines become a few smooth curves. Arcs are refit as cubics like everything else.
  *
  * The attributes of the path and of the curves are kept; those of the vertices are dropped, since the vertices are replaced.
- * @param path The path to simplify
+ * @param pathLike The path to simplify
  * @param options The options
  * @returns The simplified path
  * @category Modifiers
@@ -564,9 +565,10 @@ export function fit(
  * ```
  */
 export function simplify(
-	path: Path,
+	pathLike: PathLike,
 	{tolerance = DEFAULT_TOLERANCE}: SimplifyOptions = {}
 ): Path {
+	const path = of(pathLike)
 	// The flattening and the fitting each take a share of the tolerance
 	const flat = flatten(path, tolerance / 4)
 
@@ -657,7 +659,7 @@ export function spline(
  * Makes the path smooth by recomputing the handles at every vertex from the neighbouring anchors, in the manner of a Catmull-Rom spline, while keeping the anchors in place. Every segment becomes a cubic Bézier, and the tangent is continuous at every vertex that has a neighbour on both sides, so {@link Path.vertexType} reports `'smooth'` there. At the ends of an open curve, an existing cubic handle is kept and a line gets a handle a third of the way along it.
  *
  * Arcs are first converted to cubic Béziers by {@link Path.unarc}, which may add vertices.
- * @param path The path to smooth
+ * @param pathLike The path to smooth
  * @param options The options
  * @returns The smoothed path
  * @category Modifiers
@@ -667,7 +669,11 @@ export function spline(
  * stroke(p)
  * ```
  */
-export function smooth(path: Path, {factor = 0.5}: SmoothOptions = {}): Path {
+export function smooth(
+	pathLike: PathLike,
+	{factor = 0.5}: SmoothOptions = {}
+): Path {
+	const path = of(pathLike)
 	const unarced = unarc(path)
 
 	const curves = unarced.curves.map((curve): Curve => {

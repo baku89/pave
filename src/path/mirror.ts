@@ -22,6 +22,7 @@ import {Arc, Curve, type Path, Segment, type SegmentC} from '../index'
 import {solveCubic} from '../numeric'
 import {transform} from './modifiers'
 import {windingNumber} from './planar'
+import {of, type PathLike} from './primitives'
 import type {AttributeDefs, Vertex} from './types'
 
 /**
@@ -661,7 +662,7 @@ function cellScale(cell: readonly vec2[]) {
 
 /**
  * Reflects the path across the axis. The orientation of the curves is flipped, as with any reflection.
- * @param path The path to reflect
+ * @param pathLike The path to reflect
  * @param axis The axis of the reflection
  * @returns The reflected path
  * @category Modifiers
@@ -672,7 +673,8 @@ function cellScale(cell: readonly vec2[]) {
  * stroke(Path.reflect(p, [[50, 0], [50, 100]]), 'tomato')
  * ```
  */
-export function reflect(path: Path, axis: MirrorAxis): Path {
+export function reflect(pathLike: PathLike, axis: MirrorAxis): Path {
+	const path = of(pathLike)
 	return transform(path, AxisLine.reflectionMatrix(toLine(axis)))
 }
 
@@ -680,7 +682,7 @@ export function reflect(path: Path, axis: MirrorAxis): Path {
  * Makes the path symmetric across the axis: the part on the side the axis normal points to is kept, and the other side is replaced with its reflection. Use `Line.invert` of geome to keep the opposite side.
  *
  * Curves are cut where they cross the axis, and new vertices are added there. Lines, cubic Béziers and arcs all stay as they are. The kept parts are joined with their reflections on the axis, so an open curve with both ends on the axis becomes a closed one. Closed curves keep their orientation, so holes stay holes.
- * @param path The path to symmetrize
+ * @param pathLike The path to symmetrize
  * @param axis The axis of symmetry
  * @returns The symmetric path. It is empty when nothing lies on the kept side.
  * @category Modifiers
@@ -692,7 +694,8 @@ export function reflect(path: Path, axis: MirrorAxis): Path {
  * stroke(Path.mirror(p, axis), 'tomato')
  * ```
  */
-export function mirror(path: Path, axis: MirrorAxis): Path {
+export function mirror(pathLike: PathLike, axis: MirrorAxis): Path {
+	const path = of(pathLike)
 	const walls = [toWall(axis)]
 	const {line} = walls[0]
 	const probe = vec2.scale(vec2.dir(line.theta), line.offset + 1)
@@ -703,7 +706,7 @@ export function mirror(path: Path, axis: MirrorAxis): Path {
  * Makes the path look as it does in a kaleidoscope: what is in the wedge of `180 / count` degrees from `angle` around the center is reflected back and forth around it, between `count` mirrors going through the center. The rest of the path is dropped.
  *
  * Curves are cut where they cross a mirror and joined with their reflections there, as with {@link mirror}. Lines, cubic Béziers and arcs all stay as they are, and holes stay holes.
- * @param path The path to reflect
+ * @param pathLike The path to reflect
  * @param center Where the mirrors meet
  * @param count How many mirrors there are, which makes twice as many wedges. One is the same as {@link mirror}.
  * @param angle The direction of the first mirror, in degrees
@@ -717,11 +720,12 @@ export function mirror(path: Path, axis: MirrorAxis): Path {
  * ```
  */
 export function kaleidoscope(
-	path: Path,
+	pathLike: PathLike,
 	center: vec2,
 	count: number,
 	angle = 0
 ): Path {
+	const path = of(pathLike)
 	const mirrors = Math.max(1, Math.round(count))
 	const first = vec2.add(center, vec2.dir(angle))
 	const second = vec2.add(center, vec2.dir(angle + 180 / mirrors))
@@ -811,7 +815,7 @@ function regularCell(points: readonly vec2[]): vec2[] {
  * Tiles the area with the reflections of a tile back and forth across its sides, as between the mirrors of a kaleidoscope that makes a pattern go on and on. What of the path is in the tile is what is reflected, and the rest of it is dropped.
  *
  * Curves are joined with their reflections across the sides of the tile, as with {@link mirror}. On the outside of the tiles there is nothing to join with: a closed curve is closed along there, for it to be filled as it would be, and an open one is left open.
- * @param path The path to reflect
+ * @param pathLike The path to reflect
  * @param cell The corners of the tile, which is a rectangle, or a triangle of 60-60-60, 45-45-90 or 30-60-90 degrees, the only shapes with reflections that fit together. Corners within a degree of these are made exact.
  * @param area What to cover, with every reflection of the tile that overlaps it. There are at most 10000 of them, the nearest to the tile first.
  * @returns The tiled path
@@ -824,10 +828,11 @@ function regularCell(points: readonly vec2[]): vec2[] {
  * ```
  */
 export function kaleidoscopeTile(
-	path: Path,
+	pathLike: PathLike,
 	cell: readonly vec2[],
 	area: Rect
 ): Path {
+	const path = of(pathLike)
 	const corners = regularCell(cell)
 	const walls = corners.map((p, i) =>
 		toWall([p, corners[(i + 1) % corners.length]])

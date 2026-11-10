@@ -2,6 +2,7 @@ import {scalar} from 'linearly'
 
 import {completeVertexAttrs, withCurves} from '../attributes'
 import {Curve, type Path} from '../index'
+import {of, type PathLike} from './primitives'
 import type {AttributeDefs} from './types'
 
 /**
@@ -20,7 +21,7 @@ export interface DashOptions {
  * Cuts the path into dashes, with the semantics of `stroke-dasharray` of SVG: the pattern is a sequence of alternating on and off lengths along the arc length, repeated as far as each curve goes. An odd number of lengths is repeated to make it even. A pattern that is empty or adds up to zero leaves the path as it is.
  *
  * Every curve starts the pattern afresh at its first vertex. On a closed curve, the dash running over the seam between the last and the first vertex is joined into one, and a curve shorter than its first dash stays closed. The dashes are open curves, keeping the attributes of the ranges they were cut from.
- * @param path The path to dash
+ * @param pathLike The path to dash
  * @param pattern The lengths of the dashes and the gaps between them, which must not be negative
  * @param options The options
  * @returns The path consists of the dashes
@@ -32,10 +33,11 @@ export interface DashOptions {
  * ```
  */
 export function dash(
-	path: Path,
+	pathLike: PathLike,
 	pattern: readonly number[],
 	{offset = 0}: DashOptions = {}
 ): Path {
+	let path = of(pathLike)
 	if (pattern.some(x => !(x >= 0))) {
 		throw new Error('Dash pattern must not contain negative values')
 	}

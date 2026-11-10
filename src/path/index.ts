@@ -67,6 +67,7 @@ export {
 export {offset, offsetStroke} from './offset'
 export {toPaperPath, fromPaperPath} from './paper'
 export {
+	of,
 	empty,
 	rectangle,
 	rect,
@@ -121,6 +122,7 @@ export type {
 	ArcOptions,
 	CircleFromPointsOptions,
 	FormulaOptions,
+	PathLike,
 } from './primitives'
 export type {SetAttributeOptions} from './attributes'
 export {arcify} from './arcify'
@@ -178,11 +180,7 @@ export type {
 	PathIntersection,
 } from './queries'
 export {pixelate} from './pixelate'
-export type {
-	PixelateAnchors,
-	PixelateMode,
-	PixelateOptions,
-} from './pixelate'
+export type {PixelateAnchors, PixelateMode, PixelateOptions} from './pixelate'
 export {raycast} from './raycast'
 export type {RaycastOptions, RayHit} from './raycast'
 export {shadow, shadowFrom} from './shadow'

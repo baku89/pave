@@ -9,6 +9,7 @@ import {
 	type SegmentL,
 } from '../index'
 import {spawnVertex} from './modifiers'
+import {of, type PathLike} from './primitives'
 import type {VertexA, VertexL} from './types'
 
 /**
@@ -59,7 +60,7 @@ function isArcPiece(piece: Piece): piece is ArcPiece {
 
 /**
  * Converts the cubic Bézier curves in the path to circular arcs. Each cubic is approximated by biarcs (pairs of tangent-continuous circular arcs) so that it stays within `tolerance` of the original, subdividing where a single biarc is not enough. Cubics and arcs that are straight within the tolerance become lines. Line and arc commands are kept as they are.
- * @param path The path to convert
+ * @param pathLike The path to convert
  * @param options The options
  * @returns The new path that only consists of lines and arcs
  * @category Converters
@@ -72,9 +73,10 @@ function isArcPiece(piece: Piece): piece is ArcPiece {
  * ```
  */
 export function arcify(
-	path: Path,
+	pathLike: PathLike,
 	options: ArcifyOptions = {}
 ): Path<VertexL | VertexA> {
+	const path = of(pathLike)
 	const tolerance = Math.max(options.tolerance ?? 0.05, 0)
 
 	return spawnVertex(path, (seg, segmentIndex): (VertexL | VertexA)[] => {

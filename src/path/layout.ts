@@ -7,6 +7,7 @@ import {merge} from './compound'
 import {orientation, point} from './location'
 import {bounds, length} from './metrics'
 import {toCubicBezier, transform} from './modifiers'
+import {of, type PathLike} from './primitives'
 import type {AttributeDefs, Attributes, Vertex} from './types'
 
 /**
@@ -14,13 +15,7 @@ import type {AttributeDefs, Attributes, Vertex} from './types'
  * @category Options
  */
 export type AlignMode =
-	| 'left'
-	| 'centerX'
-	| 'right'
-	| 'top'
-	| 'centerY'
-	| 'bottom'
-	| 'center'
+	'left' | 'centerX' | 'right' | 'top' | 'centerY' | 'bottom' | 'center'
 
 /**
  * An options for {@link Path.align}
@@ -100,24 +95,30 @@ export interface RepeatAlongOptions {
 
 /**
  * Moves the path by the given delta.
- * @param path The path to move
+ * @param pathLike The path to move
  * @param delta The translation
  * @returns The moved path
  * @category Modifiers
  */
-export function translate(path: Path, delta: vec2): Path {
+export function translate(pathLike: PathLike, delta: vec2): Path {
+	const path = of(pathLike)
 	return transform(path, mat2d.fromTranslation(delta))
 }
 
 /**
  * Rotates the path around the pivot. A positive angle rotates clockwise on the screen in the y-down coordinates of SVG and canvas.
- * @param path The path to rotate
+ * @param pathLike The path to rotate
  * @param degrees The angle in degrees
  * @param pivot The center of the rotation, which is the center of the bounds by default
  * @returns The rotated path
  * @category Modifiers
  */
-export function rotate(path: Path, degrees: number, pivot?: vec2): Path {
+export function rotate(
+	pathLike: PathLike,
+	degrees: number,
+	pivot?: vec2
+): Path {
+	const path = of(pathLike)
 	if (path.curves.length === 0) return path
 	return transform(
 		path,
@@ -127,13 +128,18 @@ export function rotate(path: Path, degrees: number, pivot?: vec2): Path {
 
 /**
  * Scales the path around the pivot.
- * @param path The path to scale
+ * @param pathLike The path to scale
  * @param factor The scaling factor, either uniform or per axis
  * @param pivot The center of the scaling, which is the center of the bounds by default
  * @returns The scaled path
  * @category Modifiers
  */
-export function scale(path: Path, factor: number | vec2, pivot?: vec2): Path {
+export function scale(
+	pathLike: PathLike,
+	factor: number | vec2,
+	pivot?: vec2
+): Path {
+	const path = of(pathLike)
 	if (path.curves.length === 0) return path
 	return transform(
 		path,
@@ -267,7 +273,7 @@ export function distribute(
 
 /**
  * Scales and moves the path so that its bounds fit into the rect, like the `object-fit` property of CSS. A path with no extent on an axis is only scaled by the other.
- * @param path The path to fit
+ * @param pathLike The path to fit
  * @param rect The rect to fit the path into
  * @param options The options
  * @returns The fitted path
@@ -280,10 +286,11 @@ export function distribute(
  * ```
  */
 export function fitInto(
-	path: Path,
+	pathLike: PathLike,
 	rect: Rect,
 	{mode = 'contain', align = [0.5, 0.5]}: FitIntoOptions = {}
 ): Path {
+	const path = of(pathLike)
 	if (path.curves.length === 0) return path
 
 	const b = bounds(path)
@@ -496,11 +503,10 @@ function collapse(curve: Curve): Curve {
 	const center = Rect.center(Curve.bounds(curve))
 	return {
 		...curve,
-		vertices: curve.vertices.map(
-			(v): Vertex =>
-				v.command === 'C'
-					? {...v, point: center, args: [center, center]}
-					: {command: 'L', point: center, ...(v.attrs ? {attrs: v.attrs} : {})}
+		vertices: curve.vertices.map((v): Vertex =>
+			v.command === 'C'
+				? {...v, point: center, args: [center, center]}
+				: {command: 'L', point: center, ...(v.attrs ? {attrs: v.attrs} : {})}
 		),
 	}
 }
@@ -550,7 +556,7 @@ function subdivideTo(
 
 /**
  * Places copies of the stamp along the path, like a pattern brush. The origin of the stamp lands on the path, and its x axis follows the tangent unless `rotate` is false.
- * @param path The path to place the copies along
+ * @param pathLike The path to place the copies along
  * @param stamp The path to copy
  * @param options The options
  * @returns The copies merged into a single path
@@ -563,7 +569,7 @@ function subdivideTo(
  * ```
  */
 export function repeatAlong(
-	path: Path,
+	pathLike: PathLike,
 	stamp: Path,
 	{
 		count = 10,
@@ -573,6 +579,7 @@ export function repeatAlong(
 		offset = 0,
 	}: RepeatAlongOptions = {}
 ): Path {
+	const path = of(pathLike)
 	if (path.curves.length === 0) return {curves: []}
 
 	const total = length(path)

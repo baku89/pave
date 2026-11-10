@@ -42,6 +42,7 @@ import {
 import {deleteAttribute, setAttribute} from './attributes'
 import {unite} from './boolean'
 import {planarBoolean, type PlanarCurve, type PlanarOperand} from './planar'
+import {of, type PathLike} from './primitives'
 import type {
 	AttributeDef,
 	AttributeDefs,
@@ -519,7 +520,7 @@ function isNegligibleOffset(path: Path, offset: number): boolean {
  * Closed curves are treated as a filled region (non-zero winding): a positive `offset` dilates it and a negative one erodes it, regardless of the curves' orientation. Open curves are offset to the side of their {@link Segment.normal} (positive) or the opposite side (negative), and the parts of the raw parallel curve that fold back are trimmed away.
  *
  * Straight lines and circular arcs are offset exactly, so `A` commands are preserved; cubic Béziers and elliptic arcs are approximated by cubic Béziers within `options.tolerance`. Attributes follow the place on the source curve, and values on curves move down to the vertices.
- * @param path The path to offset
+ * @param pathLike The path to offset
  * @param offset The signed offset distance
  * @param options The options
  * @returns The newly created path
@@ -533,10 +534,11 @@ function isNegligibleOffset(path: Path, offset: number): boolean {
  * ```
  */
 export function offset(
-	path: Path,
+	pathLike: PathLike,
 	offset: number,
 	options?: OffsetOptions
 ): Path {
+	const path = of(pathLike)
 	const {attrDefs} = path
 	const opts = resolve(options, attrDefs)
 	const curves: Curve[] = []
@@ -607,7 +609,7 @@ export function offset(
  * Creates the outline of a stroke along the given path.
  *
  * Straight lines and circular arcs are offset exactly, so `A` commands are preserved; cubic Béziers and elliptic arcs are approximated by cubic Béziers within `options.tolerance`.
- * @param path The path to stroke
+ * @param pathLike The path to stroke
  * @param width The width of stroke. It can vary along the path, as the name of an attribute or a function of the vertex: the width is read at the vertices and interpolated along the segments. A path whose curves each have one width keeps its `A` commands.
  * @param options The options
  * @returns The newly created path
@@ -621,10 +623,11 @@ export function offset(
  * ```
  */
 export function offsetStroke(
-	path: Path,
+	pathLike: PathLike,
 	width: AttributeLike<number>,
 	options?: OffsetStrokeOptions
 ): Path {
+	const path = of(pathLike)
 	const opts = resolve(options, path.attrDefs)
 	const lineCap = options?.lineCap ?? 'butt'
 

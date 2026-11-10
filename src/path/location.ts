@@ -1,7 +1,7 @@
 import type {Ray} from 'geome'
 import {mat2d, scalar, vec2} from 'linearly'
 
-import {Curve, type Path, Segment} from '../index'
+import {Curve, Segment} from '../index'
 import type {PathLocation, TimePathLocation} from '../Location'
 import {searchInterval} from '../numeric'
 import {normalizeIndex, normalizeOffset} from '../utils'
@@ -13,18 +13,20 @@ import {
 	segments,
 	splitLinearSegmentIndex,
 } from './metrics'
+import {of, type PathLike} from './primitives'
 
 /**
  * Retrieves the segment location information from the given path and path-based signed location.
- * @param path The path to retrieve the segment location
+ * @param pathLike The path to retrieve the segment location
  * @param location The path-based location
  * @returns The information of the segment location
  * @category Utilities
  */
 export function toTime(
-	path: Path,
+	pathLike: PathLike,
 	location: PathLocation
 ): Required<TimePathLocation> & {segment: Segment} {
+	const path = of(pathLike)
 	if (typeof location === 'number') {
 		location = {unit: location}
 	}
@@ -139,80 +141,87 @@ export function toTime(
  * @category Utilities
  */
 export function unlinearSegmentIndex(
-	path: Path,
+	pathLike: PathLike,
 	linearSegmentIndex: number
 ): {curveIndex: number; segmentIndex: number} {
+	const path = of(pathLike)
 	return splitLinearSegmentIndex(path, linearSegmentIndex)
 }
 
 /**
  * Calculates the position on the path at the given location.
- * @param path The path to calculate
+ * @param pathLike The path to calculate
  * @param loc The location on the path
  * @returns The position at the given offset
  * @category Properties
  */
-export function point(path: Path, loc: PathLocation): vec2 {
+export function point(pathLike: PathLike, loc: PathLocation): vec2 {
+	const path = of(pathLike)
 	const segLoc = toTime(path, loc)
 	return Segment.point(segLoc.segment, segLoc)
 }
 
 /**
  * Calculates the normalized tangent vector of the path at the given location.
- * @param path The path to calcuate
+ * @param pathLike The path to calcuate
  * @param loc The location on the path
  * @returns The tangent vector
  * @category Properties
  */
-export function derivative(path: Path, loc: PathLocation): vec2 {
+export function derivative(pathLike: PathLike, loc: PathLocation): vec2 {
+	const path = of(pathLike)
 	const segLoc = toTime(path, loc)
 	return Segment.derivative(segLoc.segment, segLoc)
 }
 
 /**
  * Calculates the normalized tangent vector of the path at the given location.
- * @param path The path to calcuate
+ * @param pathLike The path to calcuate
  * @param loc The location on the path
  * @returns The tangent vector
  * @category Properties
  */
-export function tangent(path: Path, loc: PathLocation): vec2 {
+export function tangent(pathLike: PathLike, loc: PathLocation): vec2 {
+	const path = of(pathLike)
 	const segLoc = toTime(path, loc)
 	return Segment.tangent(segLoc.segment, segLoc)
 }
 
 /**
  * Calculates the normalized tangent vector of the path at the given location.
- * @param path The path to calcuate
+ * @param pathLike The path to calcuate
  * @param loc The location on the path
  * @returns The tangent vector
  * @category Properties
  */
-export function normal(path: Path, loc: PathLocation): vec2 {
+export function normal(pathLike: PathLike, loc: PathLocation): vec2 {
+	const path = of(pathLike)
 	const segLoc = toTime(path, loc)
 	return Segment.normal(segLoc.segment, segLoc)
 }
 
 /**
  * Calculates the ray from the point of the path at the given location along its tangent.
- * @param path The path to calculate
+ * @param pathLike The path to calculate
  * @param loc The location on the path
  * @returns The ray along the tangent
  * @category Properties
  */
-export function ray(path: Path, loc: PathLocation): Ray {
+export function ray(pathLike: PathLike, loc: PathLocation): Ray {
+	const path = of(pathLike)
 	const segLoc = toTime(path, loc)
 	return Segment.ray(segLoc.segment, segLoc)
 }
 
 /**
  * Calculates the transformation matrix of the path at the given location. The x-axis of the matrix is the tangent vector and the y-axis is the normal vector, and the translation is the point on the path.
- * @param path The path to calculate
+ * @param pathLike The path to calculate
  * @param loc The location on the path
  * @returns The transformation matrix at the given offset
  * @category Properties
  */
-export function orientation(path: Path, loc: PathLocation): mat2d {
+export function orientation(pathLike: PathLike, loc: PathLocation): mat2d {
+	const path = of(pathLike)
 	const segLoc = toTime(path, loc)
 	return Segment.orientation(segLoc.segment, segLoc)
 }

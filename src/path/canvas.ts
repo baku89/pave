@@ -3,6 +3,7 @@ import type p5 from 'p5'
 import {type Path, type Vertex} from '../index'
 import {memoize} from '../utils'
 import {unarc} from './modifiers'
+import {of, type PathLike} from './primitives'
 import {drawToRenderingContext} from './renderContext'
 
 /**
@@ -21,26 +22,31 @@ export const toPath2D = /* @__PURE__ */ memoize((path: Path): Path2D => {
 
 /**
  * Draws the given path to the context. It calls `context.beginPath` at the beginning, so please note that the sub-paths already stacked on the context are also cleared. Note that you also need to call `context.stroke` or `context.fill` to actually draw the path.
- * @param path The path to draw
+ * @param pathLike The path to draw
  * @param context The Canvas context
  * @category Converters
  */
 export function drawToCanvas(
-	path: Path,
+	pathLike: PathLike,
 	context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 ) {
+	const path = of(pathLike)
 	context.beginPath()
 	drawToRenderingContext(path, context)
 }
 
 /**
  * Draws the given path to the context. It calls [`beginShape`](https://p5js.org/reference/p5/beginShape) at the beginning, drawing the path with `vertex` and `bezierVertex` commands, then calls [`endShape`](https://p5js.org/reference/p5/endShape) at the end if the curve is closed.
- * @param path The path to draw
+ * @param pathLike The path to draw
  * @param p5Instance The p5.js instance. Pass the instance only if you are using p5.js in instance mode.
  * @category Converters
  */
 
-export function drawToP5(path: Path, p5Instance: p5 | Window = window): void {
+export function drawToP5(
+	pathLike: PathLike,
+	p5Instance: p5 | Window = window
+): void {
+	const path = of(pathLike)
 	const unarced = unarc(path)
 
 	const p5 = p5Instance as p5

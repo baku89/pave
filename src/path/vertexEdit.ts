@@ -10,6 +10,7 @@ import type {PathLocation} from '../Location'
 import {normalizeIndex} from '../utils'
 import {fitSingleCubic, sampleSegment} from './fitting'
 import {toTime} from './location'
+import {of, type PathLike} from './primitives'
 import type {Vertex, VertexC, VertexL} from './types'
 
 /**
@@ -179,12 +180,16 @@ function leavingDirection(seg: Segment): vec2 | null {
 
 /**
  * Tells how the handles of a vertex relate: `'symmetric'` when they are opposite and of equal length, `'smooth'` when they are only opposite, and `'corner'` otherwise. For a line or an arc, the handle is the one of the equivalent cubic Bézier: a third of a line, or a Hermite estimate of an arc. An end of an open curve, having a single handle, is always a corner.
- * @param path The path
+ * @param pathLike The path
  * @param address The vertex to inspect
  * @returns The type of the vertex
  * @category Properties
  */
-export function vertexType(path: Path, address: VertexAddress): VertexType {
+export function vertexType(
+	pathLike: PathLike,
+	address: VertexAddress
+): VertexType {
+	const path = of(pathLike)
 	const {vertex, inSeg, outSeg} = resolve(path, address)
 	if (!inSeg || !outSeg) return 'corner'
 
@@ -250,7 +255,7 @@ function replaceCurve(path: Path, curveIndex: number, curve: Curve): Path {
 
 /**
  * Changes how the handles of a vertex relate, keeping the anchor in place. Converting to `smooth` turns both handles onto their average direction, keeping each length; `symmetric` additionally gives both the same length, the mean of the two unless `handleLength` is given. Lines and arcs next to the vertex become cubic Béziers. Converting to `corner` changes nothing, since any pair of handles is a valid corner; drag one with {@link Path.setHandle} to bend it. An end of an open curve is left as it is.
- * @param path The path
+ * @param pathLike The path
  * @param address The vertex to convert
  * @param type The type to convert the vertex into
  * @param options The options
@@ -258,11 +263,12 @@ function replaceCurve(path: Path, curveIndex: number, curve: Curve): Path {
  * @category Modifiers
  */
 export function convertVertex(
-	path: Path,
+	pathLike: PathLike,
 	address: VertexAddress,
 	type: VertexType,
 	{handleLength}: ConvertVertexOptions = {}
 ): Path {
+	const path = of(pathLike)
 	if (type === 'corner') return path
 
 	const resolved = resolve(path, address)
@@ -297,7 +303,7 @@ export function convertVertex(
 
 /**
  * Moves one handle of a vertex to an absolute position, like dragging it with a node tool. Depending on `link`, the opposite handle turns to stay opposite (`smooth`), also matches the length (`symmetric`), or stays put (`none`); by default it follows the way the vertex currently is. The segment the handle belongs to becomes a cubic Bézier if it is a line or an arc. Nothing happens when there is no segment on that side of the vertex.
- * @param path The path
+ * @param pathLike The path
  * @param address The vertex whose handle to move
  * @param side `in` for the handle of the segment arriving at the vertex, `out` for the one leaving it
  * @param handle The new absolute position of the handle
@@ -306,12 +312,13 @@ export function convertVertex(
  * @category Modifiers
  */
 export function setHandle(
-	path: Path,
+	pathLike: PathLike,
 	address: VertexAddress,
 	side: 'in' | 'out',
 	handle: vec2,
 	{link}: SetHandleOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const resolved = resolve(path, address)
 	const {vertex, inSeg, outSeg, curveIndex} = resolved
 
@@ -349,7 +356,7 @@ export function setHandle(
 
 /**
  * Moves the anchor of a vertex to a new position. Its handles move along by default, so the segments around it keep their shape; with `handles: false` the handles stay in place and only the anchor moves.
- * @param path The path
+ * @param pathLike The path
  * @param address The vertex to move
  * @param point The new position of the anchor
  * @param options The options
@@ -357,11 +364,12 @@ export function setHandle(
  * @category Modifiers
  */
 export function moveVertex(
-	path: Path,
+	pathLike: PathLike,
 	address: VertexAddress,
 	point: vec2,
 	{handles = true}: MoveVertexOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const {curve, curveIndex, vertexIndex, vertex, nextIndex} = resolve(
 		path,
 		address
@@ -394,7 +402,7 @@ export function moveVertex(
 
 /**
  * Adds an anchor at the given location without changing the shape of the path, by dividing the segment there. When the location is already at an anchor, the path is returned as it is.
- * @param path The path
+ * @param pathLike The path
  * @param location The location to add the anchor at
  * @returns The path with one more vertex
  * @category Modifiers
@@ -404,7 +412,8 @@ export function moveVertex(
  * stroke(p)
  * ```
  */
-export function insertVertex(path: Path, location: PathLocation): Path {
+export function insertVertex(pathLike: PathLike, location: PathLocation): Path {
+	const path = of(pathLike)
 	const complete = completeVertexAttrs(path)
 	const {curveIndex, segmentIndex, segment, time} = toTime(complete, location)
 
@@ -432,17 +441,18 @@ export function insertVertex(path: Path, location: PathLocation): Path {
 
 /**
  * Removes an anchor from the path. By default the two segments meeting there are replaced by a single cubic Bézier that follows them as closely as possible, keeping the tangents at the neighbouring anchors; two lines are replaced by a line. With `preserveShape: false`, the vertex is just dropped and the following segment keeps its command and handles, so the path reshapes. Removing an end of an open curve drops it either way. A curve left with no vertices is removed from the path.
- * @param path The path
+ * @param pathLike The path
  * @param address The vertex to remove
  * @param options The options
  * @returns The path with one vertex fewer
  * @category Modifiers
  */
 export function deleteVertex(
-	path: Path,
+	pathLike: PathLike,
 	address: VertexAddress,
 	{preserveShape = true}: DeleteVertexOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const resolved = resolve(path, address)
 	const {curve, curveIndex, vertexIndex, inSeg, outSeg, nextIndex} = resolved
 	const n = curve.vertices.length

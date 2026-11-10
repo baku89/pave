@@ -5,6 +5,7 @@ import {segmentToVertex} from '../attributes'
 import {type Path, Segment, type Vertex} from '../index'
 import type {TimePathLocation} from '../Location'
 import {windingNumber} from './planar'
+import {of, type PathLike} from './primitives'
 
 /**
  * A point on a path, with where it lies.
@@ -225,12 +226,16 @@ function sortHits<T extends PathPoint>(hits: T[]): T[] {
 
 /**
  * The point of the path farthest along `direction`: the support point of the path in that direction. Ties are broken by the first found.
- * @param path The path to query
+ * @param pathLike The path to query
  * @param direction The direction to measure along. Its length does not matter.
  * @returns The farthest point, or null for an empty path
  * @category Properties
  */
-export function supportPoint(path: Path, direction: vec2): PathPoint | null {
+export function supportPoint(
+	pathLike: PathLike,
+	direction: vec2
+): PathPoint | null {
+	const path = of(pathLike)
 	const perp = vec2.rotate(direction, 90)
 	let best: PathPoint | null = null
 	let bestValue = -Infinity
@@ -253,17 +258,18 @@ export function supportPoint(path: Path, direction: vec2): PathPoint | null {
 
 /**
  * Where lines parallel to `direction` touch the path. With `extreme`, only the two lines that enclose the whole path are returned, which is the silhouette of the path under a parallel light along `direction`.
- * @param path The path to query
+ * @param pathLike The path to query
  * @param direction The direction of the tangent lines
  * @param options The options
  * @returns The tangent hits, ordered along the path
  * @category Properties
  */
 export function tangentsAlong(
-	path: Path,
+	pathLike: PathLike,
 	direction: vec2,
 	{extreme = false}: TangentsOptions = {}
 ): TangentHit[] {
+	const path = of(pathLike)
 	const tangent = vec2.normalize(direction)
 
 	if (extreme) {
@@ -299,17 +305,18 @@ export function tangentsAlong(
 
 /**
  * Where lines through `origin` touch the path. With `extreme`, only the two lines that enclose the whole path as seen from `origin` are returned, which is the silhouette of the path under a point light at `origin`; it is empty when `origin` is inside the path.
- * @param path The path to query
+ * @param pathLike The path to query
  * @param origin The point the tangent lines pass through
  * @param options The options
  * @returns The tangent hits, ordered along the path. The `tangent` of each points away from `origin`.
  * @category Properties
  */
 export function tangentsFrom(
-	path: Path,
+	pathLike: PathLike,
 	origin: vec2,
 	{extreme = false}: TangentsOptions = {}
 ): TangentHit[] {
+	const path = of(pathLike)
 	const segs = indexedSegments(path)
 	const directionAt = (point: vec2) => vec2.sub(point, origin)
 	const hits: TangentHit[] = []
@@ -401,15 +408,16 @@ interface Support {
  * The exact convex hull of the path. Unlike the hull of the control points or of a flattened polygon, the result keeps the curved parts of the path that lie on the hull, joining them with the common tangents.
  *
  * The hull is traced by sweeping the support direction around: while the farthest point stays on one segment the hull follows that segment, and when it jumps to another segment the two support points are joined by a line. When only straight segments can reach the hull, it is solved exactly, whatever the `steps` are.
- * @param path The path to wrap
+ * @param pathLike The path to wrap
  * @param options The options
  * @returns A closed path. An empty path for an empty input.
  * @category Properties
  */
 export function convexHull(
-	path: Path,
+	pathLike: PathLike,
 	{steps = 720}: ConvexHullOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const segs = indexedSegments(path).filter(s => !Segment.isZero(s.seg))
 
 	if (segs.length === 0) {
@@ -657,15 +665,16 @@ function vertexId(segs: IndexedSegment[], index: number, time: number) {
 
 /**
  * The smallest rectangle of any rotation that contains the path, found by rotating calipers over the flattened convex hull.
- * @param path The path to bound
+ * @param pathLike The path to bound
  * @param tolerance How finely curved parts of the hull are flattened
  * @returns The rectangle, or null for an empty path
  * @category Properties
  */
 export function orientedBounds(
-	path: Path,
+	pathLike: PathLike,
 	tolerance = 0.05
 ): OrientedRect | null {
+	const path = of(pathLike)
 	const hull = convexHull(path)
 	const curve = hull.curves[0]
 	if (!curve || curve.vertices.length === 0) return null

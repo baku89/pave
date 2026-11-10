@@ -91,6 +91,26 @@ export function rectangle(start: vec2, end: vec2): Path {
 export const rect = rectangle
 
 /**
+ * What a path can be given as: a path itself, or a shape that is read as its outline, a
+ * {@link Rect} as a rectangle from its min to its max, and a {@link Circle} as a circle.
+ * @category Types
+ */
+export type PathLike = Path | Rect | Circle
+
+/**
+ * The path of what is given where a path is wanted: a path as it is, and the outline of a
+ * {@link Rect} or a {@link Circle}. Every function of {@link Path} that takes a path reads it so.
+ * @param shape A path, a rect or a circle
+ * @returns The path
+ * @category Primitives
+ */
+export function of(shape: PathLike): Path {
+	if ('curves' in shape) return shape
+	if ('center' in shape) return circle(shape.center, shape.radius)
+	return rectangle(shape[0], shape[1])
+}
+
+/**
  * Creates a rectangle path from the given center and size.
  * @param center The center of the rectangle
  * @param size The size of the rectangle
@@ -366,7 +386,11 @@ export function ellipse(center: vec2, radius: vec2, angle = 0): Path {
  * stroke(p)
  * ```
  */
-export function ellipseFromFoci(focus1: vec2, focus2: vec2, through: vec2): Path {
+export function ellipseFromFoci(
+	focus1: vec2,
+	focus2: vec2,
+	through: vec2
+): Path {
 	const major =
 		(vec2.distance(through, focus1) + vec2.distance(through, focus2)) / 2
 	const focal = vec2.distance(focus1, focus2) / 2

@@ -6,6 +6,7 @@ import {mat2d, vec2} from 'linearly'
 
 import {type Path} from '../index'
 import {distort, type DistortOptions} from './modifiers'
+import {of, type PathLike} from './primitives'
 
 /**
  * @category Options
@@ -41,7 +42,7 @@ export interface RadialDistortOptions extends DistortOptions {
 
 /**
  * Pushes points side-to-side in a sine pattern: travel along one axis in the plane, offset along the perpendicular.
- * @param path The path to distort
+ * @param pathLike The path to distort
  * @param amplitude How far points move perpendicular to the wave direction
  * @param wavelength Distance along the wave for one full cycle (non-zero)
  * @returns The newly created path
@@ -57,7 +58,7 @@ export interface RadialDistortOptions extends DistortOptions {
  * ```
  */
 export function wave(
-	path: Path,
+	pathLike: PathLike,
 	amplitude: number,
 	wavelength: number,
 	{
@@ -67,6 +68,7 @@ export function wave(
 		...distortOptions
 	}: WaveOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const xform = mat2d.rotation(angle, origin)
 	const invXform = mat2d.invert(xform) ?? mat2d.id
 
@@ -87,7 +89,7 @@ export function wave(
 /**
  * Spins the plane around `center`: full rotation at the center, none past `radius`, blended in between.
  * Points outside the radius are left as-is.
- * @param path The path to distort
+ * @param pathLike The path to distort
  * @param center Pivot of the rotation
  * @param radius Outside this distance from `center`, the distortion does nothing
  * @param angle Rotation at the center, in degrees (scaled by `ramp` toward the edge)
@@ -103,12 +105,13 @@ export function wave(
  * ```
  */
 export function twirl(
-	path: Path,
+	pathLike: PathLike,
 	center: vec2,
 	radius: number,
 	angle: number,
 	{ramp = t => t, ...distortOptions}: RadialDistortOptions = {}
 ): Path {
+	const path = of(pathLike)
 	return distort(
 		path,
 		p => {
@@ -125,7 +128,7 @@ export function twirl(
 /**
  * Spherize-style radial stretch from `center`: strongest at the center, fading to none at `radius`.
  * Points beyond `radius` are unchanged.
- * @param path The path to distort
+ * @param pathLike The path to distort
  * @param center Origin of the radial stretch
  * @param radius Outside this distance from `center`, the distortion does nothing
  * @param strength Scale added along each ray from `center` at full falloff (`0` = identity). Positive pushes outward, negative pinches inward.
@@ -142,12 +145,13 @@ export function twirl(
  * ```
  */
 export function bulge(
-	path: Path,
+	pathLike: PathLike,
 	center: vec2,
 	radius: number,
 	strength: number,
 	{ramp = t => t, ...distortOptions}: RadialDistortOptions = {}
 ): Path {
+	const path = of(pathLike)
 	return distort(
 		path,
 		p => {

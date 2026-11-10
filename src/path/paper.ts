@@ -9,6 +9,7 @@ import type {vec2} from 'linearly'
 
 import {Arc, type Path} from '../index'
 import {memoize} from '../utils'
+import {of, type PathLike} from './primitives'
 import type {Vertex} from './types'
 
 /**
@@ -75,7 +76,7 @@ export interface PaperPathItemLike {
  * Converts the given path to a `paper.Path`, or a `paper.CompoundPath` when it has several curves.
  * The items are created with `insert: false`, so they are not added to the active project.
  * @see http://paperjs.org/reference/pathitem/
- * @param path The path to convert
+ * @param pathLike The path to convert
  * @param paper The `paper` module
  * @returns The newly created Paper.js item
  * @category Converters
@@ -87,9 +88,10 @@ export interface PaperPathItemLike {
  * ```
  */
 export function toPaperPath<P extends PaperNamespace>(
-	path: Path,
+	pathLike: PathLike,
 	paper: P
 ): InstanceType<P['Path']> | InstanceType<P['CompoundPath']> {
+	const path = of(pathLike)
 	const paperPaths = path.curves.map(({vertices, closed}) => {
 		const paperPath = new paper.Path({insert: false})
 		let prev: vec2 | undefined

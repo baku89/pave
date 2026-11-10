@@ -12,6 +12,7 @@ import {Arc, CubicBezier, Curve, type Path, Segment} from '../index'
 import {planarPathArea} from '../pathPlanar'
 import {normalizeIndex} from '../utils'
 import {planarBoolean} from './planar'
+import {of, type PathLike} from './primitives'
 import type {Vertex} from './types'
 
 /**
@@ -62,17 +63,18 @@ export interface NormalizeWindingOptions {
 
 /**
  * Makes the given vertex the first one (the move-to) of a closed curve by rotating its vertices. The shape does not change; only where the curve starts does. An open curve is returned unchanged, since it cannot start anywhere else without changing its shape.
- * @param path The path
+ * @param pathLike The path
  * @param curveIndex The index of the curve, negative values counting from the end
  * @param vertexIndex The index of the vertex to become the first, negative values counting from the end
  * @returns The path with the curve rotated
  * @category Modifiers
  */
 export function setStart(
-	path: Path,
+	pathLike: PathLike,
 	curveIndex: number,
 	vertexIndex: number
 ): Path {
+	const path = of(pathLike)
 	if (path.curves.length === 0) return path
 
 	const ci = normalizeIndex(curveIndex, path.curves.length)
@@ -100,11 +102,12 @@ export function setStart(
 
 /**
  * Breaks the path into one path per curve. Each of them keeps the attributes and the definitions of the whole path.
- * @param path The path to break apart
+ * @param pathLike The path to break apart
  * @returns The paths, one for each curve, in order
  * @category Utilities
  */
-export function breakApart(path: Path): Path[] {
+export function breakApart(pathLike: PathLike): Path[] {
+	const path = of(pathLike)
 	return path.curves.map(curve => withCurves(path, [curve]))
 }
 
@@ -214,15 +217,16 @@ export function connect(
 
 /**
  * Removes what does not contribute to the shape of the path: zero-length segments and the duplicated points they connect, line vertices lying on the line through their neighbours, and curved segments that are straight, which become lines. Curves without vertices are dropped, and curves of a single vertex can be.
- * @param path The path to clean up
+ * @param pathLike The path to clean up
  * @param options The options
  * @returns The cleaned up path
  * @category Modifiers
  */
 export function cleanup(
-	path: Path,
+	pathLike: PathLike,
 	{tolerance = 1e-6, removeDots = false}: CleanupOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const curves = path.curves.flatMap(curve => {
 		const cleaned = cleanupCurve(curve, tolerance)
 		if (cleaned.vertices.length === 0) return []
@@ -327,12 +331,13 @@ function liesBetween(a: vec2, b: vec2, p: vec2, tolerance: number): boolean {
 
 /**
  * Makes every closed curve of the path wind in the given direction, reversing the ones that do not. The direction is that of the signed area, which is positive for {@link Path.rect}: its vertices run clockwise on the screen in the y-down coordinates of SVG and canvas, so `cw` means visually clockwise there (and counter-clockwise with the y axis up). Open curves and curves without area are untouched.
- * @param path The path to orient
+ * @param pathLike The path to orient
  * @param orientation The winding direction every closed curve should have
  * @returns The oriented path
  * @category Modifiers
  */
-export function orient(path: Path, orientation: 'cw' | 'ccw'): Path {
+export function orient(pathLike: PathLike, orientation: 'cw' | 'ccw'): Path {
+	const path = of(pathLike)
 	const sign = orientation === 'cw' ? 1 : -1
 
 	return withCurves(
@@ -347,7 +352,7 @@ export function orient(path: Path, orientation: 'cw' | 'ccw'): Path {
 
 /**
  * Resolves the self-intersections and the overlaps of the closed curves of the path. The result fills the same region as the input under the fill rule, with non-overlapping curves wound consistently: outer boundaries in the direction of positive signed area (the one of {@link Path.rect}, see {@link Path.orient}) and holes in the other, so that the result fills the same under either rule. Open curves are kept as they are and appended after the closed ones.
- * @param path The path to normalize
+ * @param pathLike The path to normalize
  * @param options The options
  * @returns The normalized path
  * @category Modifiers
@@ -359,9 +364,10 @@ export function orient(path: Path, orientation: 'cw' | 'ccw'): Path {
  * ```
  */
 export function normalizeWinding(
-	path: Path,
+	pathLike: PathLike,
 	{fillRule = 'nonzero'}: NormalizeWindingOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const complete = completeVertexAttrs(path)
 	const closed = complete.curves.filter(curve => curve.closed)
 	const open = complete.curves.filter(curve => !curve.closed)

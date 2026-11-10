@@ -5,6 +5,7 @@ import {withCurves} from '../attributes'
 import type {Curve, Path} from '../index'
 import {planarFlattenPath} from '../pathPlanar'
 import {planarBoolean} from './planar'
+import {of, type PathLike} from './primitives'
 import type {FillRule} from './queries'
 import type {Vertex} from './types'
 
@@ -71,7 +72,8 @@ function edgesOf(
 
 	for (const {vertices} of curves) {
 		const points = vertices.map(
-			({point: [x, y]}) => [(x - originX) / width, (y - originY) / height] as vec2
+			({point: [x, y]}) =>
+				[(x - originX) / width, (y - originY) / height] as vec2
 		)
 		points.forEach((from, i) => {
 			if (points.length > 1) edges.push([from, points[(i + 1) % points.length]])
@@ -313,7 +315,7 @@ function cornersOnly(outline: readonly [number, number][]): [number, number][] {
  * Turns a shape into the cells of a grid, as if drawn in pixels. The grid goes on all sides of `cell`, with no end: each cell is that rectangle moved by a whole number of its width and height.
  *
  * A shape lying along the lines of the grid fills the same cells in every mode. So little as a thousandth of a cell over a line does not count. An open curve is filled as if closed by a straight line, and `overlap` also takes the cells that it runs through, so that a line with no area still comes out.
- * @param path The shape to turn into cells
+ * @param pathLike The shape to turn into cells
  * @param cell One of the cells of the grid. It can be anywhere, as it only says how the grid is laid out.
  * @param options The options
  * @returns A path of straight closed curves around the filled cells, with holes going the other way around. Vertex attributes are lost, as cells have nothing to do with them.
@@ -329,7 +331,7 @@ function cornersOnly(outline: readonly [number, number][]): [number, number][] {
  * ```
  */
 export function pixelate(
-	path: Path,
+	pathLike: PathLike,
 	cell: Rect,
 	{
 		mode = 'center',
@@ -337,11 +339,14 @@ export function pixelate(
 		fillRule = 'nonzero',
 	}: PixelateOptions = {}
 ): Path {
+	const path = of(pathLike)
 	const [[ax, ay], [bx, by]] = cell
 	const origin: vec2 = [Math.min(ax, bx), Math.min(ay, by)]
 	const size: vec2 = [Math.abs(bx - ax), Math.abs(by - ay)]
 	if (!(size[0] > 0 && size[1] > 0 && Number.isFinite(size[0] + size[1]))) {
-		throw new RangeError('The cell of pixelate has to have a width and a height')
+		throw new RangeError(
+			'The cell of pixelate has to have a width and a height'
+		)
 	}
 
 	// Where curves overlap, one of them runs inside of the other and is not an edge of the fill,
@@ -394,14 +399,16 @@ export function pixelate(
 				: subtractRuns(runs, crossed[row])
 	)
 
-	const curves: Curve[] = outlinesOf(runsByRow, top, left, cols).map(outline => {
-		const points = anchors === 'cells' ? outline : cornersOnly(outline)
-		const vertices: Vertex[] = points.map(([x, y]) => ({
-			point: [origin[0] + x * size[0], origin[1] + y * size[1]] as vec2,
-			command: 'L',
-		}))
-		return {vertices, closed: true}
-	})
+	const curves: Curve[] = outlinesOf(runsByRow, top, left, cols).map(
+		outline => {
+			const points = anchors === 'cells' ? outline : cornersOnly(outline)
+			const vertices: Vertex[] = points.map(([x, y]) => ({
+				point: [origin[0] + x * size[0], origin[1] + y * size[1]] as vec2,
+				command: 'L',
+			}))
+			return {vertices, closed: true}
+		}
+	)
 
 	return withCurves(path, curves)
 }

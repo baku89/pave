@@ -4,6 +4,7 @@ import svgpath from 'svgpath'
 import {CubicBezier, Curve, type Path} from '../index'
 import {toFixedSimple} from '../utils'
 import {Pen} from './drawAppend'
+import {of, type PathLike} from './primitives'
 import type {CommandArgsA, CommandArgsC} from './types'
 import type {SVGCommand} from './types'
 
@@ -63,11 +64,12 @@ export const fromD = fromSVGString
 
 /**
  * Converts the given path to a string that can be used as the d attribute of an SVG path element.
- * @param path The path to convert
+ * @param pathLike The path to convert
  * @returns The string for the d attribute of the SVG path element
  * @category Converters
  */
-export function toSVGString(path: Path): string {
+export function toSVGString(pathLike: PathLike): string {
+	const path = of(pathLike)
 	return path.curves
 		.flatMap(curve => {
 			const strs = curve.vertices.map(({point, command, args}, i) => {

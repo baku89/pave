@@ -8,6 +8,7 @@ import {unlinearSegmentIndex} from './location'
 import {bounds, segments} from './metrics'
 import {flatten} from './modifiers'
 import {windingNumber} from './planar'
+import {of, type PathLike} from './primitives'
 
 /**
  * The fill rule deciding which regions a self-overlapping path fills, as in SVG.
@@ -101,28 +102,30 @@ export interface PathIntersection {
 
 /**
  * Whether the point lies inside the path. Open curves are regarded as closed by a straight line.
- * @param path The path
+ * @param pathLike The path
  * @param point The point to test
  * @param options The options
  * @category Properties
  */
 export function contains(
-	path: Path,
+	pathLike: PathLike,
 	point: vec2,
 	{fillRule = 'nonzero'}: ContainsOptions = {}
 ): boolean {
+	const path = of(pathLike)
 	const winding = windingNumber(path.curves, point)
 	return fillRule === 'evenodd' ? winding % 2 !== 0 : winding !== 0
 }
 
 /**
  * The point of the path nearest to `point`.
- * @param path The path
+ * @param pathLike The path
  * @param point The point to measure from
  * @returns The nearest point, or null for an empty path
  * @category Properties
  */
-export function nearest(path: Path, point: vec2): NearestPoint | null {
+export function nearest(pathLike: PathLike, point: vec2): NearestPoint | null {
+	const path = of(pathLike)
 	let best = null as NearestPoint | null
 
 	segments(path).forEach((seg, linearIndex) => {
@@ -141,17 +144,18 @@ export function nearest(path: Path, point: vec2): NearestPoint | null {
 
 /**
  * Finds what lies under a point, the way a node tool would: a vertex, then a handle of a cubic Bézier, then the stroke, then the fill.
- * @param path The path
+ * @param pathLike The path
  * @param point The point to test, usually the pointer
  * @param options The options
  * @returns What was hit, or null
  * @category Properties
  */
 export function hitTest(
-	path: Path,
+	pathLike: PathLike,
 	point: vec2,
 	{tolerance = 4, fillRule = 'nonzero'}: HitTestOptions = {}
 ): HitTestResult | null {
+	const path = of(pathLike)
 	let closest = null as HitTestResult | null
 	let closestDistance = tolerance
 
@@ -257,15 +261,16 @@ export function intersections(
 
 /**
  * Where the path crosses itself, including a cubic Bézier looping through its own point.
- * @param path The path
+ * @param pathLike The path
  * @param options The options
  * @returns The self-intersections, ordered along the path. `a` comes before `b` along the path.
  * @category Properties
  */
 export function selfIntersections(
-	path: Path,
+	pathLike: PathLike,
 	{tolerance}: IntersectionsOptions = {}
 ): PathIntersection[] {
+	const path = of(pathLike)
 	const eps = tolerance ?? defaultTolerance(path)
 	const segs = segments(path).map(seg => ({
 		seg,
@@ -333,12 +338,13 @@ function dedupe(list: PathIntersection[], eps: number): PathIntersection[] {
 
 /**
  * The centroid of the area enclosed by the path. Open curves are regarded as closed by a straight line. When the path encloses no area, the mean of its vertices is returned instead.
- * @param path The path
+ * @param pathLike The path
  * @param tolerance How finely curves are flattened for the computation
  * @returns The centroid, or null for an empty path
  * @category Properties
  */
-export function centroid(path: Path, tolerance = 0.05): vec2 | null {
+export function centroid(pathLike: PathLike, tolerance = 0.05): vec2 | null {
+	const path = of(pathLike)
 	let area = 0
 	let cx = 0
 	let cy = 0

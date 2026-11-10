@@ -5,13 +5,14 @@ import {CubicBezier, Curve, type Path, Segment} from '../index'
 import {planarPathArea} from '../pathPlanar'
 import {memoize} from '../utils'
 import {unite} from './boolean'
+import {of, type PathLike} from './primitives'
 
 /**
  * Returns all segments
  * @param arg The path to iterate
  * @category Properties
  */
-export const segments = /* @__PURE__ */ memoize((path: Path): Segment[] => {
+const segmentsOfPath = /* @__PURE__ */ memoize((path: Path): Segment[] => {
 	return path.curves.flatMap(Curve.segments)
 })
 /**
@@ -20,9 +21,9 @@ export const segments = /* @__PURE__ */ memoize((path: Path): Segment[] => {
  * @returns The length of the path
  * @category Properties
  */
-export const length = /* @__PURE__ */ memoize((path: Path): number => {
+const lengthOfPath = /* @__PURE__ */ memoize((path: Path): number => {
 	let total = 0
-	for (const seg of segments(path)) {
+	for (const seg of segmentsOfPath(path)) {
 		total += Segment.length(seg)
 	}
 	return total
@@ -42,7 +43,7 @@ export const length = /* @__PURE__ */ memoize((path: Path): number => {
  * stroke(Path.rect(...b))
  * ```
  */
-export const bounds = /* @__PURE__ */ memoize((path: Path): Rect => {
+const boundsOfPath = /* @__PURE__ */ memoize((path: Path): Rect => {
 	return Rect.unite(...path.curves.map(Curve.bounds))
 })
 
@@ -52,7 +53,7 @@ export const bounds = /* @__PURE__ */ memoize((path: Path): Rect => {
  * @returns The area of the path
  * @category Properties
  */
-export const area = /* @__PURE__ */ memoize((path: Path) => {
+const areaOfPath = /* @__PURE__ */ memoize((path: Path) => {
 	return Math.abs(planarPathArea(hasCubicLoop(path) ? unite([path]) : path))
 })
 
@@ -75,7 +76,7 @@ function hasCubicLoop(path: Path): boolean {
  * @returns The count of segments in the path
  * @category Properties
  */
-export const segmentCount = /* @__PURE__ */ memoize((path: Path) => {
+const segmentCountOfPath = /* @__PURE__ */ memoize((path: Path) => {
 	return path.curves.reduce((acc, curve) => acc + Curve.segmentCount(curve), 0)
 })
 
@@ -96,10 +97,11 @@ export const segmentCurveStarts = /* @__PURE__ */ memoize(
  * Maps a linear segment index (optionally negative from the end) to curve and in-curve indices.
  */
 export function splitLinearSegmentIndex(
-	path: Path,
+	pathLike: PathLike,
 	linearIndex: number
 ): {curveIndex: number; segmentIndex: number} {
-	const total = segmentCount(path)
+	const path = of(pathLike)
+	const total = segmentCountOfPath(path)
 	if (total <= 0) {
 		throw new Error('Path has no segments')
 	}
@@ -119,17 +121,18 @@ export function splitLinearSegmentIndex(
 
 /**
  * Returns the segment of the path by indices. If the segmentIndex is omitted, the curveIndex is treated as the linear segment index of the whole path. It also supports negative indices, which count from the end of the path or curve.
- * @param path The path that contains the segment
+ * @param pathLike The path that contains the segment
  * @param curveIndex The index of the curve.
  * @param segmentIndex The index of the segment in the curve.
  * @returns The segment
  * @category Properties
  */
 export function segment(
-	path: Path,
+	pathLike: PathLike,
 	curveIndex: number,
 	segmentIndex?: number
 ): Segment {
+	const path = of(pathLike)
 	if (typeof segmentIndex === 'number') {
 		// Both curveIndex and segmentIndex are specified
 		const curve = path.curves.at(curveIndex)
@@ -174,3 +177,43 @@ export const curveLengthPrefix = /* @__PURE__ */ memoize(
 		return prefix
 	}
 )
+
+/**
+ * The segments of a path, or of a rect or a circle read as one.
+ * @category Properties
+ */
+export function segments(pathLike: PathLike): Segment[] {
+	return segmentsOfPath(of(pathLike))
+}
+
+/**
+ * How long a path is, or a rect or a circle read as one.
+ * @category Properties
+ */
+export function length(pathLike: PathLike): number {
+	return lengthOfPath(of(pathLike))
+}
+
+/**
+ * The bounding box of a path, or of a rect or a circle read as one.
+ * @category Properties
+ */
+export function bounds(pathLike: PathLike): Rect {
+	return boundsOfPath(of(pathLike))
+}
+
+/**
+ * The area that a path encloses, or a rect or a circle read as one.
+ * @category Properties
+ */
+export function area(pathLike: PathLike): number {
+	return areaOfPath(of(pathLike))
+}
+
+/**
+ * How many segments a path has, or a rect or a circle read as one.
+ * @category Properties
+ */
+export function segmentCount(pathLike: PathLike): number {
+	return segmentCountOfPath(of(pathLike))
+}

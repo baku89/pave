@@ -1,11 +1,12 @@
 import {Rect} from 'geome'
 import {vec2} from 'linearly'
 
-import {type Path, Segment} from '../index'
+import {Segment} from '../index'
 import type {TimePathLocation} from '../Location'
 import {intersectSegments} from './intersections'
 import {unlinearSegmentIndex} from './location'
 import {bounds, segments} from './metrics'
+import {of, type PathLike} from './primitives'
 
 /**
  * Where a ray hits the path.
@@ -48,7 +49,7 @@ export interface RaycastOptions {
 
 /**
  * Casts a ray from `origin` along `direction` and returns where it hits the path, nearest first.
- * @param path The path to cast against
+ * @param pathLike The path to cast against
  * @param origin The start of the ray
  * @param direction The direction of the ray. Its length does not matter.
  * @param options The options
@@ -56,11 +57,12 @@ export interface RaycastOptions {
  * @category Properties
  */
 export function raycast(
-	path: Path,
+	pathLike: PathLike,
 	origin: vec2,
 	direction: vec2,
 	{maxDistance = Infinity, both = false, tolerance}: RaycastOptions = {}
 ): RayHit[] {
+	const path = of(pathLike)
 	const segs = segments(path)
 	if (segs.length === 0) return []
 
