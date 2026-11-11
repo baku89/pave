@@ -52,6 +52,7 @@ export {
 	toCubicBezier,
 	toC,
 	join,
+	fuse,
 	flatten,
 	subdivide,
 	subdiv,

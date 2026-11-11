@@ -428,6 +428,72 @@ export function join(paths: Path[]): Path {
 }
 
 /**
+ * Fuses the open curves of the given paths end to end, wherever an end of one is at an end of another: the two vertices there become one, and a curve is reversed if it has to be to go on from the last. A chain that comes back to where it starts is closed. Unlike {@link join}, an end that meets no other is left as it is, so curves that do not touch stay apart, and closed curves are not changed.
+ * @param paths The paths to fuse
+ * @param tolerance How far apart two ends can be to count as the same point, in the same unit as the coordinates
+ * @returns The fused path
+ * @category Modifiers
+ * @example
+ * ```js:pave
+ * const a = Path.polyline([10, 60], [10, 20], [90, 20], [90, 60])
+ * const b = Path.arc([50, 60], 40, 0, 180)
+ * fill(Path.fuse([a, b]), 'skyblue')
+ * ```
+ */
+export function fuse(paths: Path[], tolerance = 1e-6): Path {
+	const attrDefs = mergeAttrDefs(paths)
+	const all = paths.flatMap(path =>
+		path.curves.map(curve =>
+			pushDownCurveAttrs(pushDownPathAttrs(path, curve))
+		)
+	)
+	const still = all.filter(curve => curve.closed || curve.vertices.length === 0)
+	const open = all.filter(curve => !curve.closed && curve.vertices.length > 0)
+
+	const meets = (a: vec2, b: vec2) => vec2.distance(a, b) <= tolerance
+	const startOf = (curve: Curve) => curve.vertices[0].point
+	const endOf = (curve: Curve) => curve.vertices[curve.vertices.length - 1].point
+	/** Takes out the first open curve with an end at the point, going on from it if `from`, or coming to it. */
+	const take = (point: vec2, from: boolean): Curve | null => {
+		for (const [i, curve] of open.entries()) {
+			const atStart = meets(startOf(curve), point)
+			if (!atStart && !meets(endOf(curve), point)) continue
+			open.splice(i, 1)
+			return atStart === from ? curve : Curve.reverse(curve)
+		}
+		return null
+	}
+
+	const fused: Curve[] = []
+	while (open.length > 0) {
+		let vertices = open.shift()!.vertices
+		const chain = (): Curve => ({vertices, closed: false})
+		for (;;) {
+			// Once it is back where it starts, what else is there is of another curve
+			if (vertices.length > 1 && meets(startOf(chain()), endOf(chain()))) break
+			const after = take(endOf(chain()), true)
+			if (after) {
+				vertices = [...vertices, ...after.vertices.slice(1)]
+				continue
+			}
+			const before = take(startOf(chain()), false)
+			if (!before) break
+			vertices = [...before.vertices, ...vertices.slice(1)]
+		}
+		const comesBack =
+			vertices.length > 2 && meets(startOf(chain()), endOf(chain()))
+		fused.push(
+			comesBack
+				? {vertices: [vertices[vertices.length - 1], ...vertices.slice(1, -1)], closed: true}
+				: chain()
+		)
+	}
+
+	const curves = [...fused, ...still]
+	return attrDefs ? {curves, attrDefs} : {curves}
+}
+
+/**
  * Flattens the curves in path to straight lines (recursive midpoint split until chord / hull deviation ≤ `tolerance`).
  * @param pathLike The path to flatten
  * @param tolerance The maximum distance between the path and the flattened path, in the same unit as the coordinates

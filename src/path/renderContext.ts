@@ -1,9 +1,16 @@
 import type {vec2} from 'linearly'
-import {scalar} from 'linearly'
 
 import {Arc, type Path} from '../index'
 import type {CommandArgsA} from './types'
 
+/**
+ * How far the cubics an arc is drawn as can be from it, as a part of its radius.
+ */
+const ARC_TOLERANCE = 1e-6
+
+/**
+ * Draws an arc as cubics, from where the context is to exactly `point`. An ellipse of the context ends where its angles say, which is off from `point` by what the arithmetic leaves, and it goes to its start by a line of that length too: either is a segment too short to have a direction, which breaks the join at the corner there.
+ */
 function drawArcToRenderingContext(
 	context:
 		| Path2D
@@ -13,20 +20,29 @@ function drawArcToRenderingContext(
 	point: vec2,
 	args: CommandArgsA
 ) {
-	const ret = Arc.toCenterParameterization({
-		start,
-		point,
-		args,
-	})
+	const radius = Math.max(Math.abs(args[0][0]), Math.abs(args[0][1]))
+	const cubics =
+		radius > 0
+			? Arc.approximateByCubicBeziers(
+					{start, point, args},
+					radius * ARC_TOLERANCE
+				)
+			: []
 
-	context.ellipse(
-		...ret.center,
-		...ret.radii,
-		scalar.rad(ret.xAxisRotation),
-		scalar.rad(ret.angles[0]),
-		scalar.rad(ret.angles[1]),
-		!ret.sweep
-	)
+	if (
+		cubics.length === 0 ||
+		cubics.some(({point, args}) =>
+			[point, ...args].some(([x, y]) => !Number.isFinite(x + y))
+		)
+	) {
+		context.lineTo(...point)
+		return
+	}
+
+	cubics.forEach(({point: to, args: [c1, c2]}, i) => {
+		const end = i === cubics.length - 1 ? point : to
+		context.bezierCurveTo(...c1, ...c2, ...end)
+	})
 }
 
 export function drawToRenderingContext(
