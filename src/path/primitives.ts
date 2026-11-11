@@ -561,6 +561,32 @@ export function arcByPointsTangent(
 }
 
 /**
+ * Creates a circle path that touches the line through `p1` along `p1Tangent` at `p1`, and passes through `p2`, as {@link arcByPointsTangent} draws a part of it.
+ * @param p1 The point where the circle touches the tangent
+ * @param p1Tangent The direction of the tangent at `p1`, of any length
+ * @param p2 Another point that the circle passes through
+ * @returns The circle, or a line from `p1` to `p2` if `p2` is on the tangent, as a circle that big would be
+ * @category Primitives
+ * @example
+ * ```js:pave
+ * const p1 = [20, 80]
+ * const p2 = [80, 30]
+ * const c = Path.circleFromPointsTangent(p1, [1, 0], p2)
+ * stroke(c)
+ * dot(p1)
+ * dot(p2)
+ * ```
+ */
+export function circleFromPointsTangent(
+	p1: vec2,
+	p1Tangent: vec2,
+	p2: vec2
+): Path {
+	const c = Circle.fromPointsAndTangent(p1, p1Tangent, p2)
+	return c === null ? line(p1, p2) : circle(c.center, c.radius)
+}
+
+/**
  * Creates an arc path from two points and an angle.
  * @param start The start point
  * @param end The end point

@@ -483,3 +483,17 @@ describe('clothoid', () => {
 		expect(() => Path.clothoid([0, 0], 0, -1, 0, 1)).toThrow()
 	})
 })
+
+describe('circleFromPointsTangent', () => {
+	it('touches the tangent at the first point, and goes through the second', () => {
+		const c = Path.circleFromPointsTangent([0, 0], [1, 0], [0, 10])
+		const points = samplesOf(c)
+		for (const p of points) expect(vec2.dist(p, [0, 5])).toBeCloseTo(5)
+		expect(points.some(p => vec2.dist(p, [0, 0]) < 1e-6)).toBe(true)
+		expect(points.some(p => vec2.dist(p, [0, 10]) < 1e-6)).toBe(true)
+	})
+
+	it('is a line from one to the other where the second is on the tangent', () => {
+		expect(Path.circleFromPointsTangent([0, 0], [1, 0], [10, 0])).toEqual(Path.line([0, 0], [10, 0]))
+	})
+})

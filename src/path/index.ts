@@ -78,6 +78,7 @@ export {
 	infiniteLine,
 	halfLine,
 	circleFromPoints,
+	circleFromPointsTangent,
 	ellipse,
 	ellipseFromFoci,
 	arc,
