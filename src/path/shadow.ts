@@ -100,9 +100,16 @@ function sweep(
 	matrix: mat2d,
 	cutTimes: (seg: Segment) => number[],
 	facing: (point: vec2, normal: vec2) => boolean,
-	options?: BooleanOptions
+	options?: BooleanOptions,
+	axis?: vec2
 ): Path {
-	const regions = path.curves
+	// Closed curves are first made the outline of what they are around. What crosses itself, or
+	// runs along another a hair apart, is told apart there, where little else is in the way
+	const closed = path.curves.filter(curve => curve.closed)
+	const outlines =
+		closed.length > 0 ? unite([{curves: closed}], options).curves : []
+
+	const regions = [...outlines, ...path.curves.filter(curve => !curve.closed)]
 		.filter(curve => curve.vertices.length > 1)
 		.map(curve => ({
 			curves: [sweptBoundary(curve, matrix, cutTimes, facing)],
@@ -111,7 +118,7 @@ function sweep(
 	if (regions.length === 0) return {curves: []}
 
 	// The boolean may leave a sliver of no extent where a connector runs along the path
-	const {curves} = unite(regions, options)
+	const {curves} = unite(regions, {...options, ...(axis ? {axis} : {})})
 	const extent = Math.max(
 		1,
 		...curves.map(curve => Math.max(...Rect.size(Curve.bounds(curve))))
@@ -150,7 +157,9 @@ export function shadow(
 		mat2d.fromTranslation(delta),
 		seg => Segment.tangentTimes(seg, delta),
 		(_, normal) => vec2.dot(normal, delta) > 0,
-		options
+		options,
+		// Every join of a piece that moved to one that stayed runs this way
+		delta
 	)
 }
 

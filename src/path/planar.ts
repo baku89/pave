@@ -22,7 +22,7 @@ import {interpolateAttrs} from '../attributes'
 import {Arc, CubicBezier, Curve, type Path, Segment} from '../index'
 import {cross2, unitNormalAt, unitTangentAt} from '../parallelCurve'
 import {rangeBounds} from '../segmentBounds'
-import {intersectSegments} from './intersections'
+import {intersectSegments, nearestTime} from './intersections'
 import type {AttributeDefs, Attributes, Vertex} from './types'
 
 /** A closed curve with an optional label per segment (in {@link Curve.segments} order). */
@@ -57,11 +57,19 @@ export interface PlanarOptions {
 	tolerance?: number
 	/** How the attributes of the operands are interpolated */
 	attrDefs?: AttributeDefs
+	/**
+	 * A direction that much of the operands runs along, such as the one they were swept in.
+	 * The boxes used to tell what is near what are laid along it, as the box of a long slanted
+	 * line takes in everything beside it. The result is the same with or without it.
+	 */
+	axis?: vec2
 }
 
 interface SourceSegment {
 	seg: Segment
 	bounds: Rect
+	/** The box along {@link PlanarOptions.axis}, which is `bounds` without one */
+	box: Rect
 	operand: number
 	tag?: string
 	splits: {t: number; node: number}[]
@@ -72,6 +80,7 @@ interface Edge {
 	from: number
 	to: number
 	tag?: string
+	source: number
 }
 
 /** Hash of a grid cell. Cells may collide, as the points found are checked by distance. */
@@ -200,20 +209,67 @@ function windingTree(
 	}
 }
 
-function sweptAngleOfTree(n: WindingNode, q: vec2): number {
+/** `along` is `q` in the frame the boxes of the tree are in. */
+function sweptAngleOfTree(n: WindingNode, q: vec2, along: vec2): number {
 	const [[x0, y0], [x1, y1]] = n.box
 	const pad = 1e-12 * Math.max(x1 - x0, y1 - y0, 1)
 	if (
-		q[0] < x0 - pad ||
-		q[0] > x1 + pad ||
-		q[1] < y0 - pad ||
-		q[1] > y1 + pad
+		along[0] < x0 - pad ||
+		along[0] > x1 + pad ||
+		along[1] < y0 - pad ||
+		along[1] > y1 + pad
 	) {
 		return chordAngle(n.start, n.end, q)
 	}
 	return n.seg
 		? sweptAngle(n.seg, q)
-		: sweptAngleOfTree(n.left!, q) + sweptAngleOfTree(n.right!, q)
+		: sweptAngleOfTree(n.left!, q, along) +
+				sweptAngleOfTree(n.right!, q, along)
+}
+
+/**
+ * The frame whose x axis is along `axis`: a point in it, and the box of a segment in it. A run
+ * of segments subtends less than a half turn from outside any convex region around it, so a box
+ * in this frame bounds a winding as well as an upright one.
+ */
+function frameAlong(axis: vec2 | undefined): {
+	point: (p: vec2) => vec2
+	box: (seg: Segment, bounds: Rect) => Rect
+} {
+	const length = axis ? Math.hypot(axis[0], axis[1]) : 0
+	if (!axis || !(length > 0) || axis[1] === 0) {
+		return {point: p => p, box: (_, bounds) => bounds}
+	}
+	const cos = axis[0] / length
+	const sin = axis[1] / length
+	const degrees = (Math.atan2(sin, cos) * 180) / Math.PI
+	const point = ([x, y]: vec2): vec2 => [x * cos + y * sin, y * cos - x * sin]
+	const box = (seg: Segment): Rect => {
+		const start = point(seg.start)
+		const end = point(seg.point)
+		if (seg.command === 'L') {
+			return [
+				[Math.min(start[0], end[0]), Math.min(start[1], end[1])],
+				[Math.max(start[0], end[0]), Math.max(start[1], end[1])],
+			]
+		}
+		const turned: Segment =
+			seg.command === 'C'
+				? {
+						...seg,
+						start,
+						point: end,
+						args: [point(seg.args[0]), point(seg.args[1])],
+					}
+				: {
+						...seg,
+						start,
+						point: end,
+						args: [seg.args[0], seg.args[1] - degrees, seg.args[2], seg.args[3]],
+					}
+		return Segment.bounds(turned)
+	}
+	return {point, box}
 }
 
 /**
@@ -230,20 +286,48 @@ interface BoxNode {
 function boxTree(items: {box: Rect; item: number}[]): BoxNode | null {
 	if (items.length === 0) return null
 	if (items.length === 1) return items[0]
-	let box = items[0].box
-	for (const it of items) box = Rect.unite(box, it.box)
-	const axis = box[1][0] - box[0][0] > box[1][1] - box[0][1] ? 0 : 1
-	const sorted = items
-		.slice()
-		.sort(
-			(a, b) =>
-				a.box[0][axis] + a.box[1][axis] - b.box[0][axis] - b.box[1][axis]
-		)
-	const mid = sorted.length >> 1
+
+	const around = (list: {box: Rect}[]): Rect => {
+		let [[x0, y0], [x1, y1]] = list[0].box
+		for (const {box} of list) {
+			if (box[0][0] < x0) x0 = box[0][0]
+			if (box[0][1] < y0) y0 = box[0][1]
+			if (box[1][0] > x1) x1 = box[1][0]
+			if (box[1][1] > y1) y1 = box[1][1]
+		}
+		return [
+			[x0, y0],
+			[x1, y1],
+		]
+	}
+
+	// Halved along whichever axis leaves the halves smaller: long thin boxes side by side
+	// are only told apart across their length, however far the whole extends along it
+	const mid = items.length >> 1
+	let best: {size: number; halves: [typeof items, typeof items]} | null = null
+	for (const axis of [0, 1]) {
+		const sorted = items
+			.slice()
+			.sort(
+				(a, b) =>
+					a.box[0][axis] + a.box[1][axis] - b.box[0][axis] - b.box[1][axis]
+			)
+		const halves: [typeof items, typeof items] = [
+			sorted.slice(0, mid),
+			sorted.slice(mid),
+		]
+		let size = 0
+		for (const half of halves) {
+			const [[x0, y0], [x1, y1]] = around(half)
+			size += x1 - x0 + (y1 - y0)
+		}
+		if (!best || size < best.size) best = {size, halves}
+	}
+
 	return {
-		box,
-		left: boxTree(sorted.slice(0, mid))!,
-		right: boxTree(sorted.slice(mid))!,
+		box: around(items),
+		left: boxTree(best!.halves[0])!,
+		right: boxTree(best!.halves[1])!,
 	}
 }
 
@@ -274,6 +358,101 @@ function hasNoExtent(seg: Segment, tolerance: number): boolean {
 	return seg.command !== 'C' || (near(seg.args[0]) && near(seg.args[1]))
 }
 
+/**
+ * Whether `other` is all to one side of the line that `line` is along, by more than `tolerance`.
+ * The boxes of a long slanted line and of what is beside it overlap, though they never meet.
+ */
+function clearOfLine(
+	line: Segment,
+	other: SourceSegment,
+	tolerance: number
+): boolean {
+	if (line.command !== 'L') return false
+	const [x0, y0] = line.start
+	const dx = line.point[0] - x0
+	const dy = line.point[1] - y0
+	const reach = tolerance * Math.hypot(dx, dy)
+	if (reach === 0) return false
+
+	const {seg} = other
+	// A cubic is within its control points, and an arc within its box
+	const points =
+		seg.command === 'L'
+			? [seg.start, seg.point]
+			: seg.command === 'C'
+				? [seg.start, seg.args[0], seg.args[1], seg.point]
+				: [
+						other.bounds[0],
+						other.bounds[1],
+						[other.bounds[0][0], other.bounds[1][1]],
+						[other.bounds[1][0], other.bounds[0][1]],
+					]
+	let side = 0
+	for (const [x, y] of points) {
+		const across = (x - x0) * dy - (y - y0) * dx
+		if (across > reach) {
+			if (side < 0) return false
+			side = 1
+		} else if (across < -reach) {
+			if (side > 0) return false
+			side = -1
+		} else {
+			return false
+		}
+	}
+	return true
+}
+
+/** How far `p` is from the line from `a` to `b`. */
+function distanceToLine(a: vec2, b: vec2, p: vec2): number {
+	const dx = b[0] - a[0]
+	const dy = b[1] - a[1]
+	const px = p[0] - a[0]
+	const py = p[1] - a[1]
+	const l2 = dx * dx + dy * dy
+	const t = l2 > 0 ? Math.min(Math.max((px * dx + py * dy) / l2, 0), 1) : 0
+	return Math.hypot(px - dx * t, py - dy * t)
+}
+
+/**
+ * Whether `p` is further than `reach` from the cubic, told from the box around its control
+ * points that lies along its chord, which is much closer around it than an upright one.
+ */
+function offCubic(
+	cubic: Segment & {command: 'C'},
+	p: vec2,
+	reach: number
+): boolean {
+	const [x0, y0] = cubic.start
+	let dx = cubic.point[0] - x0
+	let dy = cubic.point[1] - y0
+	const length = Math.hypot(dx, dy)
+	if (length === 0) return false
+	dx /= length
+	dy /= length
+
+	let alongMin = 0
+	let alongMax = length
+	let acrossMin = 0
+	let acrossMax = 0
+	for (const [x, y] of cubic.args) {
+		const along = (x - x0) * dx + (y - y0) * dy
+		const across = (y - y0) * dx - (x - x0) * dy
+		if (along < alongMin) alongMin = along
+		else if (along > alongMax) alongMax = along
+		if (across < acrossMin) acrossMin = across
+		else if (across > acrossMax) acrossMax = across
+	}
+	const along = (p[0] - x0) * dx + (p[1] - y0) * dy
+	const across = (p[1] - y0) * dx - (p[0] - x0) * dy
+	return (
+		along < alongMin - reach ||
+		along > alongMax + reach ||
+		across < acrossMin - reach ||
+		across > acrossMax + reach
+	)
+}
+
 /** Winding number of the closed curves around `q`. */
 export function windingNumber(curves: Curve[], q: vec2): number {
 	let sum = 0
@@ -296,6 +475,8 @@ export function planarBoolean(
 	operands: PlanarOperand[],
 	options: PlanarOptions
 ): Path {
+	const frame = frameAlong(options.axis)
+
 	// 1. Collect closed, non-degenerate segments
 	const sources: SourceSegment[] = []
 	const operandTrees: WindingNode[][] = operands.map(() => [])
@@ -309,12 +490,20 @@ export function planarBoolean(
 			Curve.segments(closed).forEach((seg, si) => {
 				if (hasNoExtent(seg, 0)) return
 				const bounds = Segment.bounds(seg)
+				const box = frame.box(seg, bounds)
 				runSegs.push(seg)
-				runBounds.push(bounds)
-				sources.push({seg, bounds, operand: oi, tag: tags?.[si], splits: []})
+				runBounds.push(box)
+				sources.push({
+					seg,
+					bounds,
+					box,
+					operand: oi,
+					tag: tags?.[si],
+					splits: [],
+				})
 				operandBounds[oi] = operandBounds[oi]
-					? Rect.unite(operandBounds[oi]!, bounds)
-					: bounds
+					? Rect.unite(operandBounds[oi]!, box)
+					: box
 			})
 			if (runSegs.length > 0) {
 				operandTrees[oi].push(
@@ -343,10 +532,10 @@ export function planarBoolean(
 	// 2. Intersections, in the order of the left sides of the boxes
 	const order = sources
 		.map((_, i) => i)
-		.sort((a, b) => sources[a].bounds[0][0] - sources[b].bounds[0][0])
+		.sort((a, b) => sources[a].box[0][0] - sources[b].box[0][0])
 	const rank: number[] = []
 	order.forEach((source, r) => (rank[source] = r))
-	const sourceIndex = boxTree(sources.map((s, item) => ({box: s.bounds, item})))
+	const sourceIndex = boxTree(sources.map((s, item) => ({box: s.box, item})))
 
 	for (let ii = 0; ii < order.length; ii++) {
 		const i = order[ii]
@@ -369,13 +558,14 @@ export function planarBoolean(
 		}
 
 		const later: number[] = []
-		visitBoxes(sourceIndex, Rect.offset(si.bounds, tol), j => {
+		visitBoxes(sourceIndex, Rect.offset(si.box, tol), j => {
 			if (rank[j] > ii) later.push(rank[j])
 		})
 		later.sort((a, b) => a - b)
 
 		for (const r of later) {
 			const sj = sources[order[r]]
+			if (clearOfLine(si.seg, sj, tol) || clearOfLine(sj.seg, si, tol)) continue
 			for (const x of intersectSegments(si.seg, sj.seg, tol)) {
 				const node = nodes.add(x.point)
 				if (isInterior(si.seg, x.point)) si.splits.push({t: x.t1, node})
@@ -386,7 +576,7 @@ export function planarBoolean(
 
 	// 3. Split into edges with snapped end points
 	const edges: Edge[] = []
-	for (const src of sources) {
+	for (const [source, src] of sources.entries()) {
 		const n0 = nodes.add(src.seg.start)
 		const n1 = nodes.add(src.seg.point)
 		const stops = [
@@ -412,7 +602,7 @@ export function planarBoolean(
 				point: nodes.points[b.node],
 			} as Segment
 			if (hasNoExtent(piece, tol)) continue
-			edges.push({seg: piece, from: a.node, to: b.node, tag: src.tag})
+			edges.push({seg: piece, from: a.node, to: b.node, tag: src.tag, source})
 		}
 	}
 
@@ -425,9 +615,12 @@ export function planarBoolean(
 	const windings: number[] = operands.map(() => 0)
 	const touched: number[] = []
 	const insideAt = (q: vec2): boolean => {
-		visitBoxes(operandIndex, [q, q], oi => {
+		const along = frame.point(q)
+		visitBoxes(operandIndex, [along, along], oi => {
 			let sum = 0
-			for (const tree of operandTrees[oi]) sum += sweptAngleOfTree(tree, q)
+			for (const tree of operandTrees[oi]) {
+				sum += sweptAngleOfTree(tree, q, along)
+			}
 			const w = Math.round(sum / (2 * Math.PI))
 			if (w !== 0) {
 				windings[oi] = w
@@ -440,12 +633,42 @@ export function planarBoolean(
 		return result
 	}
 
+	/**
+	 * How far to a side of an edge to probe, which is `reach` unless something else runs
+	 * alongside nearer than that, without being the same within the tolerance. A probe past it
+	 * would say what is on its far side, so it is then halfway to it.
+	 */
+	const clearance = (e: Edge, mid: vec2, reach: number): number => {
+		if (reach <= tol) return reach
+		const [x, y] = frame.point(mid)
+		let nearest = reach
+		visitBoxes(
+			sourceIndex,
+			[
+				[x - reach, y - reach],
+				[x + reach, y + reach],
+			],
+			j => {
+				// Nearer than this, the probe is as near as it gets anyway
+				if (j === e.source || nearest <= 2 * tol) return
+				const other = sources[j].seg
+				if (other.command === 'C' && offCubic(other, mid, nearest)) return
+				const distance =
+					other.command === 'L'
+						? distanceToLine(other.start, other.point, mid)
+						: nearestTime(other, mid).distance
+				if (distance > tol && distance < nearest) nearest = distance
+			}
+		)
+		return nearest < reach ? Math.max(nearest / 2, tol) : reach
+	}
+
 	const kept: Edge[] = []
 	for (const e of edges) {
 		const mid = Segment.point(e.seg, {time: 0.5})
 		const n = unitNormalAt(e.seg, 0.5)
 		const len = Segment.length(e.seg)
-		const eps = Math.max(Math.min(0.01 * len, 10 * tol), tol)
+		const eps = clearance(e, mid, Math.max(Math.min(0.01 * len, 10 * tol), tol))
 		const inPlus = insideAt(vec2.scaleAndAdd(mid, n, eps))
 		const inMinus = insideAt(vec2.scaleAndAdd(mid, n, -eps))
 		if (inPlus === inMinus) continue

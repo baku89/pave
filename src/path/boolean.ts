@@ -5,6 +5,8 @@ import {
 	pushDownPathAttrs,
 	withCurves,
 } from '../attributes'
+import type {vec2} from 'linearly'
+
 import {type Path} from '../index'
 import {planarBoolean, type PlanarOperand} from './planar'
 
@@ -16,6 +18,11 @@ export interface BooleanOptions {
 	 * Upper bound of the distance at which points are regarded as the same. It must be well below the smallest feature of the paths, or thin ones collapse. By default it only depends on their extent.
 	 */
 	tolerance?: number
+	/**
+	 * A direction that much of the paths runs along. It only makes telling what is near what
+	 * faster, as the box of a long slanted line takes in everything beside it.
+	 */
+	axis?: vec2
 }
 
 function toOperand(path: Path): PlanarOperand {
@@ -29,7 +36,7 @@ function toOperand(path: Path): PlanarOperand {
 function runBoolean(
 	paths: Path[],
 	inside: (windings: number[]) => boolean,
-	{tolerance}: BooleanOptions = {}
+	{tolerance, axis}: BooleanOptions = {}
 ): Path {
 	const attrDefs = mergeAttrDefs(paths)
 	const single = paths.length === 1
@@ -47,6 +54,7 @@ function runBoolean(
 		assemble: 'closed',
 		attrDefs,
 		...(tolerance === undefined ? {} : {tolerance}),
+		...(axis === undefined ? {} : {axis}),
 	})
 
 	return single

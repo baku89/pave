@@ -39,6 +39,14 @@ export function nearestTime(
 	seg: Segment,
 	p: vec2
 ): {t: number; distance: number} {
+	// The end of a segment is where the next one starts, which is most of what is asked
+	if (p[0] === seg.start[0] && p[1] === seg.start[1]) {
+		return {t: 0, distance: 0}
+	}
+	if (p[0] === seg.point[0] && p[1] === seg.point[1]) {
+		return {t: 1, distance: 0}
+	}
+
 	if (seg.command === 'L') {
 		const d = vec2.sub(seg.point, seg.start)
 		const l2 = vec2.squaredLength(d)
@@ -392,6 +400,103 @@ function collapseAlongContacts(
 }
 
 /**
+ * Where a cubic goes through a line, in closed form, as `[time on the line, time on the cubic,
+ * point]`. Only when each crossing is a plain one: `null` if an end of either is near the other,
+ * or the cubic comes near the line without crossing it, which is left to the subdivision, as
+ * what is within the tolerance there takes more care than a root does.
+ */
+function lineCubicCrossings(
+	line: Segment,
+	cubic: Segment & {command: 'C'},
+	tolerance: number
+): [number, number, vec2][] | null {
+	const [x0, y0] = line.start
+	const dx = line.point[0] - x0
+	const dy = line.point[1] - y0
+	const length = Math.hypot(dx, dy)
+	const margin = 4 * tolerance
+	if (length <= 2 * margin) return null
+
+	// An end of the line within the box of the cubic may be on it
+	const [[bx0, by0], [bx1, by1]] = Segment.bounds(cubic)
+	for (const [x, y] of [line.start, line.point]) {
+		if (
+			x >= bx0 - margin &&
+			x <= bx1 + margin &&
+			y >= by0 - margin &&
+			y <= by1 + margin
+		) {
+			return null
+		}
+	}
+
+	// How far across the line, and how far along it, the cubic is at each time, as polynomials
+	const controls = [cubic.start, cubic.args[0], cubic.args[1], cubic.point]
+	const across = controls.map(
+		([x, y]) => ((x - x0) * dy - (y - y0) * dx) / length
+	)
+	const along = controls.map(
+		([x, y]) => ((x - x0) * dx + (y - y0) * dy) / length
+	)
+	if (Math.abs(across[0]) <= margin || Math.abs(across[3]) <= margin) {
+		return null
+	}
+
+	const power = ([p0, p1, p2, p3]: number[]) =>
+		[p3 - 3 * p2 + 3 * p1 - p0, 3 * (p0 - 2 * p1 + p2), 3 * (p1 - p0), p0] as const
+	const [a, b, c, d] = power(across)
+	const [e, f, g, h] = power(along)
+	const acrossAt = (t: number) => ((a * t + b) * t + c) * t + d
+	const alongAt = (t: number) => ((e * t + f) * t + g) * t + h
+
+	// Between the times it turns back toward or away from the line, it crosses at most once
+	const stops = [0]
+	const qa = 3 * a
+	const qb = 2 * b
+	const scaleOf = Math.max(Math.abs(qa), Math.abs(qb), Math.abs(c))
+	if (scaleOf === 0) return null
+	if (Math.abs(qa) > 1e-12 * scaleOf) {
+		const disc = qb * qb - 4 * qa * c
+		if (disc >= 0) {
+			const root = Math.sqrt(disc)
+			// The one without cancellation first, and the other from their product
+			const q = -(qb + (qb < 0 ? -root : root)) / 2
+			const turns = [q / qa, q !== 0 ? c / q : NaN]
+			for (const t of turns.sort((p, q) => p - q)) {
+				if (t > 0 && t < 1) stops.push(t)
+			}
+		}
+	} else if (qb !== 0) {
+		const t = -c / qb
+		if (t > 0 && t < 1) stops.push(t)
+	}
+	stops.push(1)
+
+	for (const t of stops.slice(1, -1)) {
+		if (Math.abs(acrossAt(t)) <= margin) return null
+	}
+
+	const out: [number, number, vec2][] = []
+	for (let i = 0; i + 1 < stops.length; i++) {
+		let lo = stops[i]
+		let hi = stops[i + 1]
+		const fromSide = acrossAt(lo) > 0
+		if (fromSide === acrossAt(hi) > 0) continue
+		for (let n = 0; n < 60 && hi - lo > 1e-16; n++) {
+			const mid = (lo + hi) / 2
+			if (acrossAt(mid) > 0 === fromSide) lo = mid
+			else hi = mid
+		}
+		const t = (lo + hi) / 2
+		const s = alongAt(t)
+		// The ends are nowhere near the cubic, so it is on the line or well off it
+		if (s < 0 || s > length) continue
+		out.push([s / length, t, Segment.point(cubic, {time: t})])
+	}
+	return out
+}
+
+/**
  * All intersections between two segments within `tolerance` (absolute distance).
  */
 export function intersectSegments(
@@ -414,6 +519,14 @@ export function intersectSegments(
 			[b.start, b.point],
 			tolerance
 		)
+	}
+
+	if (a.command === 'L' && b.command === 'C') {
+		const crossings = lineCubicCrossings(a, b, tolerance)
+		if (crossings) return crossings.map(([t1, t2, point]) => ({t1, t2, point}))
+	} else if (a.command === 'C' && b.command === 'L') {
+		const crossings = lineCubicCrossings(b, a, tolerance)
+		if (crossings) return crossings.map(([t2, t1, point]) => ({t1, t2, point}))
 	}
 
 	const {candidates, overlap} = overlapIntersections(a, b, tolerance)

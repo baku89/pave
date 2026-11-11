@@ -681,4 +681,46 @@ describe('curves in contact', () => {
 		)
 		expect(united.curves.length).toBe(1)
 	})
+
+	it('keeps one outline where an edge runs a hair inside another', () => {
+		// Further apart than the tolerance, and nearer than a probe would otherwise reach
+		const outer = Path.polygon([0, 0], [100, 0], [100, 50], [0, 50])
+		const inner = Path.polygon([0, 0], [100, 3e-4], [100, 40], [0, 40])
+		const united = Path.unite([outer, inner])
+
+		expect(united.curves.length).toBe(1)
+		expect(area(united)).toBeCloseTo(5000, 1)
+	})
+
+	it('comes to the same with boxes laid along an axis', () => {
+		const a = Path.circle([0, 0], 50)
+		const b = Path.polygon([-80, -70], [90, 60], [70, 80], [-100, -50])
+		const upright = Path.unite([a, b])
+		const along = Path.unite([a, b], {axis: [1, 1]})
+
+		expect(along).toEqual(upright)
+	})
+
+	it('finds where a line goes through a cubic as the subdivision does', () => {
+		const cubic = {
+			command: 'C',
+			start: [0, 0],
+			args: [
+				[30, 80],
+				[70, -80],
+			],
+			point: [100, 0],
+		} as Segment
+		const line = {command: 'L', start: [-20, 2], point: [130, -2]} as Segment
+		const hits = intersectSegments(line, cubic, 1e-6)
+
+		expect(hits.length).toBe(3)
+		for (const {t1, t2, point} of hits) {
+			expect(vec2.distance(point, Segment.point(line, {time: t1}))).toBeLessThan(1e-9)
+			expect(vec2.distance(point, Segment.point(cubic, {time: t2}))).toBeLessThan(1e-9)
+		}
+		// And the other way around, with the times the other way around
+		const back = intersectSegments(cubic, line, 1e-6)
+		expect(back.map(h => h.t1).sort()).toEqual(hits.map(h => h.t2).sort())
+	})
 })
