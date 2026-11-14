@@ -7,6 +7,7 @@ import {
 	hitTest,
 	intersections,
 	nearest,
+	scatter,
 	selfIntersections,
 } from './path/queries'
 
@@ -120,5 +121,49 @@ describe('ray', () => {
 		expect([m[0], m[1]].map(x => x.toFixed(9))).toEqual(tangent.map(x => x.toFixed(9)))
 		expect([m[4], m[5]].map(x => x.toFixed(9))).toEqual(point.map(x => x.toFixed(9)))
 		expect(ray.origin.map(x => x.toFixed(9))).toEqual(point.map(x => x.toFixed(9)))
+	})
+})
+
+describe('scatter', () => {
+	/** A sequence that is the same every time. */
+	const seeded = () => {
+		let n = 0
+		return () => ((n = (n * 1103515245 + 12345) % 2147483648), n / 2147483648)
+	}
+
+	it('gives as many points as asked for, all inside', () => {
+		const points = scatter(circle, 50, {random: seeded()})
+		expect(points).toHaveLength(50)
+		expect(points.every(([x, y]) => Math.hypot(x, y) <= 100)).toBe(true)
+	})
+
+	it('keeps the points of a smaller count', () => {
+		expect(scatter(circle, 30, {random: seeded()}).slice(0, 10)).toEqual(
+			scatter(circle, 10, {random: seeded()})
+		)
+	})
+
+	it('spaces the points more evenly when relaxed, all still inside', () => {
+		const nearest = (points: readonly (readonly number[])[]) =>
+			Math.min(
+				...points.flatMap(([x, y], i) =>
+					points.slice(i + 1).map(([u, v]) => Math.hypot(x - u, y - v))
+				)
+			)
+		const plain = scatter(circle, 100, {random: seeded()})
+		const relaxed = scatter(circle, 100, {random: seeded(), relax: 20})
+		expect(relaxed).toHaveLength(100)
+		expect(relaxed.every(([x, y]) => Math.hypot(x, y) <= 100)).toBe(true)
+		expect(nearest(relaxed)).toBeGreaterThan(nearest(plain) * 3)
+	})
+
+	it('relaxes nothing with radii scaled to 0', () => {
+		expect(
+			scatter(circle, 30, {random: seeded(), relax: 10, relaxRadiusScale: 0})
+		).toEqual(scatter(circle, 30, {random: seeded()}))
+	})
+
+	it('gives up on a path with nothing inside', () => {
+		expect(scatter(Path.line([0, 0], [10, 0]), 10, {random: seeded()})).toEqual([])
 	})
 })

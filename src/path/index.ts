@@ -164,12 +164,14 @@ export type {
 	FitIntoOptions,
 	RepeatAlongOptions,
 } from './layout'
+export {delaunay, delaunayTriangles, voronoi} from './tessellation'
 export {
 	centroid,
 	contains,
 	hitTest,
 	intersections,
 	nearest,
+	scatter,
 	selfIntersections,
 } from './queries'
 export type {

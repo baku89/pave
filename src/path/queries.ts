@@ -5,7 +5,7 @@ import {CubicBezier, type Path, Segment} from '../index'
 import type {TimePathLocation} from '../Location'
 import {intersectSegments, nearestTime} from './intersections'
 import {unlinearSegmentIndex} from './location'
-import {bounds, segments} from './metrics'
+import {area, bounds, segments} from './metrics'
 import {flatten} from './modifiers'
 import {windingNumber} from './planar'
 import {of, type PathLike} from './primitives'
@@ -115,6 +115,125 @@ export function contains(
 	const path = of(pathLike)
 	const winding = windingNumber(path.curves, point)
 	return fillRule === 'evenodd' ? winding % 2 !== 0 : winding !== 0
+}
+
+/**
+ * The options for {@link Path.scatter}.
+ * @category Options
+ */
+export interface ScatterOptions extends ContainsOptions {
+	/**
+	 * What gives a number from 0 up to, and not including, 1. Pass a seeded one for points that come out the same every time.
+	 * @default Math.random
+	 */
+	random?: () => number
+	/**
+	 * How many positions are tried for each point wanted, before a path too thin to land in is given up on.
+	 * @default 200
+	 */
+	maxTries?: number
+	/**
+	 * How many times the points are pushed apart, for a more even spacing with less clumping, as blue noise has. Each point is given a radius by how densely the path is filled, and points nearer than their radii allow move away from each other, staying inside the path. Relaxed points no longer stay where a smaller `count` put them.
+	 * @default 0
+	 */
+	relax?: number
+	/**
+	 * Scales the radius each point is given for relaxing. Below 1 leaves more clumping, and 0 relaxes nothing.
+	 * @default 1
+	 */
+	relaxRadiusScale?: number
+}
+
+/**
+ * Pushes points apart once, each within `radius` of another moving away from it, and keeps a point where it was if the move would take it outside. Points are looked up through a grid, so one pass takes time in proportion to how many there are.
+ */
+function relaxOnce(
+	points: vec2[],
+	radius: number,
+	inside: (point: vec2) => boolean
+): vec2[] {
+	const reach = radius * 2
+	const cells = new Map<string, number[]>()
+	const cellOf = ([x, y]: vec2): [number, number] => [
+		Math.floor(x / reach),
+		Math.floor(y / reach),
+	]
+	points.forEach((point, i) => {
+		const key = cellOf(point).join()
+		const held = cells.get(key)
+		if (held) held.push(i)
+		else cells.set(key, [i])
+	})
+
+	return points.map((point, i): vec2 => {
+		const [cx, cy] = cellOf(point)
+		let dx = 0
+		let dy = 0
+		for (let u = cx - 1; u <= cx + 1; u++) {
+			for (let v = cy - 1; v <= cy + 1; v++) {
+				for (const j of cells.get(`${u},${v}`) ?? []) {
+					if (j === i) continue
+					const ox = point[0] - points[j][0]
+					const oy = point[1] - points[j][1]
+					const distance = Math.hypot(ox, oy)
+					if (distance >= reach || distance === 0) continue
+					// Each of the two gives way by half of what they overlap by.
+					const push = (reach - distance) / 2 / distance
+					dx += ox * push
+					dy += oy * push
+				}
+			}
+		}
+		if (dx === 0 && dy === 0) return point
+		// Gradually, and by less where the whole of it would leave the path.
+		for (const step of [0.5, 0.25]) {
+			const moved: vec2 = [point[0] + dx * step, point[1] + dy * step]
+			if (inside(moved)) return moved
+		}
+		return point
+	})
+}
+
+/**
+ * Points scattered uniformly inside the path, by trying positions in its bounds and keeping those inside. The positions are tried in one order, so a larger `count` with the same `random` keeps the points a smaller one gave and adds to them. A path with nothing inside gives fewer points than asked for, or none. With `relax`, the points are then pushed apart for a more even spacing.
+ * @param pathLike The path
+ * @param count How many points
+ * @param options The options
+ * @returns The points
+ * @category Properties
+ */
+export function scatter(
+	pathLike: PathLike,
+	count: number,
+	{
+		random = Math.random,
+		maxTries = 200,
+		fillRule = 'nonzero',
+		relax = 0,
+		relaxRadiusScale = 1,
+	}: ScatterOptions = {}
+): vec2[] {
+	const path = of(pathLike)
+	const [[left, top], [right, bottom]] = bounds(path)
+	const points: vec2[] = []
+	if (![left, top, right, bottom].every(Number.isFinite)) return points
+
+	for (let i = 0; points.length < count && i < count * maxTries; i++) {
+		const x = left + (right - left) * random()
+		const y = top + (bottom - top) * random()
+		if (contains(path, [x, y], {fillRule})) points.push([x, y])
+	}
+
+	// As big as a disc of each point would be if they just covered the path between them.
+	const radius =
+		(0.537 / Math.sqrt(points.length / Math.abs(area(path)))) * relaxRadiusScale
+	if (relax <= 0 || !(radius > 0) || !Number.isFinite(radius)) return points
+
+	const inside = (point: vec2) => contains(path, point, {fillRule})
+	let relaxed = points
+	for (let i = 0; i < relax; i++) relaxed = relaxOnce(relaxed, radius, inside)
+
+	return relaxed
 }
 
 /**
